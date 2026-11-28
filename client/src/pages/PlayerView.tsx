@@ -18,14 +18,14 @@ export default function PlayerView() {
   }, [st?.banner?.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="fixed inset-0 bg-black" data-testid="player-view" onDoubleClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}>
+    <div className="fixed inset-0 bg-black" data-testid="player-view">
       {st?.mapId ? (
         <MapStage mapId={st.mapId} fog={st.fog} fogEnabled={st.fogEnabled} fogOpacity={1} grid={st.grid} interactive={false} />
       ) : (
         <div className="grid h-full place-items-center text-center">
           <div>
             <p className="font-display text-xl text-foreground/80">The tale is about to begin…</p>
-            <p className="mt-2 text-xs text-muted-foreground">Waiting for the DM to send a map. Double-click for full screen.</p>
+            <p className="mt-2 text-xs text-muted-foreground">Waiting for the DM to send a map. Press F11 (⌃⌘F on macOS) for full screen.</p>
           </div>
         </div>
       )}
