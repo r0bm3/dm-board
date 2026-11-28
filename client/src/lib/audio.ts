@@ -22,7 +22,7 @@ class AudioEngine {
   listeners = new Set<Listener>();
   noiseBuf: AudioBuffer | null = null;
 
-  on(fn: Listener) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  on(fn: Listener) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
   emit() { this.listeners.forEach((l) => l()); }
 
   ensure() {

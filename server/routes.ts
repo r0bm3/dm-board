@@ -5,9 +5,9 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { z } from "zod";
-import { storage } from "./storage";
+import { storage, compendiumDb, imageCache, storageStats, vacuum } from "./storage";
 import { insertCustomEventSchema } from "@shared/schema";
-import type { DdbStatus, PlayerViewState, CharacterSummary } from "@shared/schema";
+import type { DdbStatus, PlayerViewState, CharacterSummary, CompendiumSyncStatus } from "@shared/schema";
 import * as ddb from "./ddb";
 import * as comp from "./compendium";
 
@@ -61,15 +61,18 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const mime = String(req.headers["content-type"] ?? "application/octet-stream");
     if (kind === "map" && !mime.startsWith("image/")) return res.status(400).json({ message: "Maps must be image files" });
     if (kind === "audio" && !mime.startsWith("audio/") && !mime.startsWith("video/")) return res.status(400).json({ message: "Audio must be an audio file" });
-    const filename = crypto.randomUUID();
-    fs.writeFileSync(path.join(UPLOAD_DIR, filename), body);
-    const a = storage.createAsset({
-      kind, mime, filename,
+    // Maps are stored in SQLite as raw BLOBs (the browser converts them to WebP first); audio streams from disk.
+    let filename: string | null = null, data: Buffer | null = null;
+    if (kind === "map") data = body;
+    else { filename = crypto.randomUUID(); fs.writeFileSync(path.join(UPLOAD_DIR, filename), body); }
+    const created = storage.createAsset({
+      kind, mime, filename, data,
       name: String(req.query.name || "Untitled").slice(0, 120),
       category: String(req.query.category || "Custom").slice(0, 60),
       loop: req.query.loop === "1" ? 1 : 0,
     });
-    res.json(a);
+    const { data: _omit, ...meta } = created;
+    res.json(meta);
   });
 
   app.patch("/api/assets/:id", (req, res) => {
@@ -81,7 +84,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.delete("/api/assets/:id", (req, res) => {
     const a = storage.getAsset(Number(req.params.id));
-    if (a) { try { fs.unlinkSync(path.join(UPLOAD_DIR, a.filename)); } catch {} storage.deleteAsset(a.id); }
+    if (a) { if (a.filename) { try { fs.unlinkSync(path.join(UPLOAD_DIR, a.filename)); } catch {} } storage.deleteAsset(a.id); }
     res.json({ ok: true });
   });
 
@@ -91,6 +94,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Cache-Control", "public, max-age=86400");
     res.type(a.mime);
+    if (a.data) return res.send(a.data);
+    if (!a.filename) return res.status(404).end();
     res.sendFile(path.join(UPLOAD_DIR, a.filename), { acceptRanges: true });
   });
 
@@ -204,26 +209,89 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     catch (e: any) { fail(res, e, 502); }
   });
 
-  // ---------- Compendium search (monsters / items / spells) ----------
-  app.get("/api/compendium/search", async (req, res) => {
-    const q = String(req.query.q ?? "").trim();
-    const type = String(req.query.type ?? "all");
-    if (q.length < 2) return res.json({ monsters: [], items: [], spells: [], access: "none" });
+  // ---------- Compendium: synced into SQLite (FTS5) for instant search ----------
+  let sync: CompendiumSyncStatus = storage.getSetting<CompendiumSyncStatus>("compendium_sync") ?? { state: "idle" };
+  if (sync.state === "syncing") sync = { ...sync, state: "error", error: "Sync was interrupted. Run it again." };
+  const setSync = (p: Partial<CompendiumSyncStatus>) => { sync = { ...sync, ...p }; if (p.state && p.state !== "syncing") storage.setSetting("compendium_sync", sync); };
+
+  async function runSync() {
+    if (sync.state === "syncing") return;
     let token: string | undefined;
     try { token = await ddbToken(); } catch {}
     const campaignId = storage.getSetting<DdbLink>("ddb_link")?.campaignId ?? null;
+    setSync({ state: "syncing", access: token ? "account" : "free", phase: "Spells", progress: 0, startedAt: new Date().toISOString(), error: null });
+    try {
+      comp.clearCompendiumCache();
+      const spells = await comp.fetchAllSpells(token, campaignId);
+      compendiumDb.replaceKind("spell", spells);
+      setSync({ phase: "Items", progress: 0.1 });
+      const items = await comp.fetchAllItems(token, campaignId);
+      compendiumDb.replaceKind("item", items);
+      setSync({ phase: "Monsters", progress: 0.2 });
+      const monsters = await comp.fetchAllMonsters(token, (d, t) => setSync({ progress: 0.2 + 0.75 * (t ? d / t : 0) }));
+      setSync({ phase: "Indexing", progress: 0.96 });
+      compendiumDb.replaceKind("monster", monsters);
+      comp.clearCompendiumCache();
+      setSync({ state: "done", phase: undefined, progress: 1, counts: compendiumDb.counts(), finishedAt: new Date().toISOString() });
+    } catch (e: any) {
+      setSync({ state: "error", error: e.message, counts: compendiumDb.counts() });
+    }
+  }
+
+  app.get("/api/compendium/status", (_req, res) => res.json({ ...sync, counts: compendiumDb.counts() }));
+  app.post("/api/compendium/sync", (_req, res) => { runSync(); res.json({ ...sync, counts: compendiumDb.counts() }); });
+
+  app.get("/api/compendium/search", async (req, res) => {
+    const q = String(req.query.q ?? "").trim();
+    const type = String(req.query.type ?? "all");
+    const fullText = req.query.full === "1";
+    const started = Date.now();
+    if (q.length < 2) return res.json({ monsters: [], items: [], spells: [], errors: [], mode: "none", ms: 0 });
+    const counts = compendiumDb.counts();
+    const want = (k: string) => type === "all" || type === k;
     const errors: string[] = [];
-    const run = async <T,>(on: boolean, fn: () => Promise<T[]>, label: string) => {
-      if (!on) return [] as T[];
-      try { return await fn(); } catch (e: any) { errors.push(`${label}: ${e.message}`); return [] as T[]; }
-    };
-    const [monsters, items, spells] = await Promise.all([
-      run(type === "all" || type === "monster", () => comp.searchMonsters(q, token), "Monsters"),
-      run(type === "all" || type === "item", () => comp.searchItems(q, token, campaignId), "Items"),
-      run(type === "all" || type === "spell", () => comp.searchSpells(q, token, campaignId), "Spells"),
-    ]);
-    res.json({ monsters, items, spells, errors, access: token ? "account" : "free" });
+    const local = (k: "monster" | "item" | "spell") => (want(k) && counts[k] > 0 ? compendiumDb.search(q, [k], 25, fullText) : null);
+    let monsters = local("monster"), items = local("item"), spells = local("spell");
+    // Anything not synced yet falls back to a live D&D Beyond lookup.
+    if ((want("monster") && !monsters) || (want("item") && !items) || (want("spell") && !spells)) {
+      let token: string | undefined;
+      try { token = await ddbToken(); } catch {}
+      const campaignId = storage.getSetting<DdbLink>("ddb_link")?.campaignId ?? null;
+      const live = async (fn: () => Promise<any[]>, label: string) => { try { return await fn(); } catch (e: any) { errors.push(`${label}: ${e.message}`); return []; } };
+      [monsters, items, spells] = await Promise.all([
+        monsters ?? (want("monster") ? live(() => comp.searchMonsters(q, token), "Monsters") : []),
+        items ?? (want("item") ? live(() => comp.searchItems(q, token, campaignId), "Items") : []),
+        spells ?? (want("spell") ? live(() => comp.searchSpells(q, token, campaignId), "Spells") : []),
+      ]);
+    }
+    res.json({ monsters: monsters ?? [], items: items ?? [], spells: spells ?? [], errors, mode: counts.monster + counts.item + counts.spell ? "local" : "live", ms: Date.now() - started, access: sync.access ?? null });
   });
+
+  // D&D Beyond artwork cached in SQLite as BLOBs (3 MB cap per image)
+  app.get("/api/img", async (req, res) => {
+    const url = String(req.query.url ?? "");
+    let host = "";
+    try { host = new URL(url).hostname; } catch {}
+    if (!/(^|\.)dndbeyond\.com$|(^|\.)media-waterdeep\.cursecdn\.com$/.test(host)) return res.status(400).end();
+    let hit = imageCache.get(url);
+    if (!hit) {
+      try {
+        const r = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (DM Board)" } });
+        if (!r.ok) return res.status(404).end();
+        const buf = Buffer.from(await r.arrayBuffer());
+        if (buf.length > 3_000_000) return res.redirect(url);
+        hit = { mime: r.headers.get("content-type") ?? "image/jpeg", data: buf };
+        imageCache.put(url, hit.mime, hit.data);
+      } catch { return res.status(502).end(); }
+    }
+    res.setHeader("Cache-Control", "public, max-age=604800");
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.type(hit.mime).send(hit.data);
+  });
+
+  // ---------- Storage ----------
+  app.get("/api/storage", (_req, res) => res.json(storageStats()));
+  app.post("/api/storage/vacuum", (_req, res) => { vacuum(); res.json(storageStats()); });
 
   // ---------- Player view (shared screen) ----------
   app.get("/api/player", (_req, res) => res.json({ ...defaultPlayer, ...(storage.getSetting<PlayerViewState>("player") ?? {}) }));

@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, real, blob } from "drizzle-orm/sqlite-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -7,12 +7,14 @@ export const assets = sqliteTable("assets", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   kind: text("kind").notNull(), // 'map' | 'audio'
   name: text("name").notNull(),
-  filename: text("filename").notNull(),
+  filename: text("filename"), // audio files live on disk
+  data: blob("data", { mode: "buffer" }), // raw (WebP-compressed) image bytes for maps
   mime: text("mime").notNull(),
   category: text("category").notNull().default("Custom"),
   loop: integer("loop").notNull().default(0),
 });
 export const insertAssetSchema = createInsertSchema(assets).omit({ id: true });
+export type AssetMeta = Omit<Asset, "data">;
 export type InsertAsset = z.infer<typeof insertAssetSchema>;
 export type Asset = typeof assets.$inferSelect;
 
@@ -90,4 +92,27 @@ export interface PlayerViewState {
   grid: { show: boolean; size: number; color: string };
   banner: { text: string; at: number } | null;
   updatedAt: number;
+}
+
+export interface CompendiumHit {
+  kind: "monster" | "item" | "spell";
+  id: number;
+  name: string;
+  subtitle: string;
+  source: string;
+  owned: boolean;
+  url?: string;
+  avatarUrl?: string | null;
+  snippet: string;
+  detail: Record<string, any>;
+}
+export interface CompendiumSyncStatus {
+  state: "idle" | "syncing" | "done" | "error";
+  access?: "account" | "free";
+  phase?: string;
+  progress?: number; // 0..1
+  counts?: { monster: number; item: number; spell: number };
+  startedAt?: string;
+  finishedAt?: string;
+  error?: string | null;
 }
