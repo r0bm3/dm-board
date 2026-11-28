@@ -1,0 +1,61 @@
+# macOS packaging
+
+`script/package-macos.sh` builds `release/DM-Board-<version>-macOS.dmg`: a disk image
+holding `DM Board.app` and an Applications shortcut. It runs on Linux without root.
+
+## What is in the bundle
+
+```
+DM Board.app/Contents/
+  Info.plist                 LSUIElement (no Dock icon), arm64 preferred, macOS 11+
+  MacOS/DM Board             universal native stub (launcher.c) -> runs launch.sh
+  Resources/launch.sh        starts the server, opens the browser, exits
+  Resources/app/dist         server bundle (index.cjs) and web client (public/)
+  Resources/app/node_modules run-time modules that are not compiled into the bundle
+  Resources/runtime/<arch>   node.gz, better_sqlite3.node.gz, SHA256SUMS (arm64 and x64)
+  Resources/LICENSES         Node.js and better-sqlite3 licences
+  _CodeSignature             ad hoc seal
+```
+
+On first launch `launch.sh` unpacks the runtime for the Mac's CPU into
+`~/Library/Application Support/DM Board/.runtime/`, checks it against `SHA256SUMS`,
+and starts the server from `~/Library/Application Support/DM Board` (so `data.db` and
+`uploads/` live there). The server binds to `127.0.0.1` on port 8420, or the next
+free port up to 8429. Ports 5000 and 7000 are avoided because AirPlay Receiver uses them.
+Logs go to `~/Library/Logs/DM Board/server.log`.
+
+Optional `~/Library/Application Support/DM Board/config.env`:
+
+```
+DMBOARD_PORT=8420                      # first port to try
+DMBOARD_HOST=0.0.0.0                   # let other devices on the network reach the board
+DMBOARD_BROWSER=org.mozilla.firefox    # bundle id of the browser to open
+```
+
+## Build prerequisites (Linux)
+
+| Tool | Used for | Where to get it |
+| --- | --- | --- |
+| `node`, `npm`, `python3`, `curl`, `tar` | build and assembly | distribution packages |
+| zig (`ZIG`, default `python3 -m ziglang`) | cross-compiles the launcher stub for arm64 and x86_64 | `pip install ziglang` |
+| `rcodesign` (`RCODESIGN`) | ad hoc signs the bundle | apple-codesign release from github.com/indygreg/apple-platform-rs |
+| `mkfs.hfsplus` (`MKFS_HFSPLUS`) | creates the HFS+ volume | `hfsprogs` package |
+| `hfsplus`, `dmg` (`HFSPLUS`, `DMG`) | fill the volume and compress it into a DMG | build github.com/mozilla/libdmg-hfsplus with cmake |
+| python module `ds_store` | Finder window layout | `pip install ds_store` |
+
+```
+script/package-macos.sh                       # full build
+SKIP_BUILD=1 script/package-macos.sh          # reuse the existing dist/
+script/macos/test-launcher.sh "<path>/DM Board.app"   # launcher test on Linux
+```
+
+## Limits
+
+- The signature is ad hoc. There is no Developer ID and no notarization, so Gatekeeper
+  blocks the first launch of a downloaded copy. `xattr -cr "/Applications/DM Board.app"`
+  clears the download flag; System Settings > Privacy & Security > Open Anyway also works.
+- `macho.py bundle` re-checks the seal (code pages, Info.plist and CodeResources slots,
+  every resource hash) because Apple's `codesign --verify` is not available on Linux.
+- Nothing here runs on a real Mac. Mounting the image, the Finder window layout, the
+  native stub and the first-launch flow are unverified until someone opens the DMG on
+  macOS; `test-launcher.sh` covers the launcher and server on Linux with stand-ins.

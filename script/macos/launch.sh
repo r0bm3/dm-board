@@ -1,0 +1,117 @@
+#!/bin/bash
+# DM Board launcher (macOS). Started by the native stub in Contents/MacOS.
+#
+# Starts the bundled server in the background if it is not already running, then
+# opens the dashboard in the browser and exits. Running the app again just brings
+# the dashboard back. Written for the bash 3.2 that ships with macOS.
+
+PATH="${DMBOARD_TEST_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}"   # the override exists for the Linux test harness
+export PATH
+
+RES="$(cd "$(dirname "$0")" && pwd)"
+VERSION="$(cat "$RES/VERSION" 2>/dev/null || echo unknown)"
+
+DATA="$HOME/Library/Application Support/DM Board"
+LOGDIR="$HOME/Library/Logs/DM Board"
+LOG="$LOGDIR/server.log"
+mkdir -p "$DATA" "$LOGDIR"
+
+# Optional overrides, one KEY=value per line:
+#   DMBOARD_PORT=8420            first port to try
+#   DMBOARD_HOST=127.0.0.1       set to 0.0.0.0 to reach the board from other devices
+#   DMBOARD_BROWSER=org.mozilla.firefox   bundle id of the browser to open
+DMBOARD_PORT=8420
+DMBOARD_HOST=127.0.0.1
+DMBOARD_BROWSER=org.mozilla.firefox
+[ -f "$DATA/config.env" ] && . "$DATA/config.env"
+
+say() { echo "$(date '+%Y-%m-%d %H:%M:%S') [launcher] $*" >>"$LOG"; }
+
+fail() {
+  say "ERROR: $1"
+  osascript -e 'on run argv' \
+    -e 'display dialog (item 1 of argv) with title "DM Board" buttons {"OK"} default button 1 with icon stop' \
+    -e 'end run' "$1
+
+Log: $LOG" >/dev/null 2>&1
+  exit 1
+}
+
+open_dashboard() {
+  local url="http://127.0.0.1:$1/"
+  open -b "$DMBOARD_BROWSER" "$url" 2>/dev/null || open "$url"
+}
+
+# Prints the health reply when a DM Board server answers on the port.
+probe() {
+  curl -fsS --max-time 2 "http://127.0.0.1:$1/api/health" 2>/dev/null | grep '"app":"dm-board"'
+}
+
+port_busy() { nc -z 127.0.0.1 "$1" >/dev/null 2>&1; }
+
+# Keep the log from growing without bound.
+if [ -f "$LOG" ] && [ "$(wc -c <"$LOG" | tr -d ' ')" -gt 5242880 ]; then
+  mv -f "$LOG" "$LOG.1"
+fi
+
+# 1. Already running? Just show it. Otherwise take the first free port.
+#    A server left over from an older version of the app is stopped and replaced.
+PORT=""
+p=$DMBOARD_PORT
+last=$((DMBOARD_PORT + 9))
+while [ "$p" -le "$last" ]; do
+  health="$(probe "$p")"
+  if [ -n "$health" ]; then
+    case "$health" in
+      *"\"version\":\"$VERSION\""*) open_dashboard "$p"; exit 0 ;;
+    esac
+    say "replacing an older DM Board server on port $p"
+    curl -fsS --max-time 2 -X POST "http://127.0.0.1:$p/api/quit" >/dev/null 2>&1
+    n=0
+    while [ "$n" -lt 25 ] && port_busy "$p"; do sleep 0.2; n=$((n + 1)); done
+  fi
+  if [ -z "$PORT" ] && ! port_busy "$p"; then PORT=$p; fi
+  p=$((p + 1))
+done
+[ -n "$PORT" ] || fail "Ports $DMBOARD_PORT to $last are all in use by other programs. Set DMBOARD_PORT in \"$DATA/config.env\" and try again."
+
+# 2. Pick the runtime for this Mac. hw.optional.arm64 stays 1 even under Rosetta.
+if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = "1" ]; then ARCH=arm64; else ARCH=x64; fi
+PACKED="$RES/runtime/$ARCH"
+[ -f "$PACKED/node.gz" ] || fail "The bundled runtime for $ARCH is missing. Reinstall DM Board from the disk image."
+
+# 3. Unpack Node.js and the SQLite module on first launch (and after an update).
+#    They ship compressed so the files that actually run are exact copies of the
+#    official builds, signature included, and carry no download quarantine flag.
+RT="$DATA/.runtime/$(cat "$RES/runtime/ID")-$ARCH"
+if [ ! -f "$RT/.ok" ] || [ ! -x "$RT/node" ]; then
+  say "unpacking runtime into $RT"
+  rm -rf "$DATA/.runtime"
+  mkdir -p "$RT" || fail "Could not create \"$RT\"."
+  gunzip -c "$PACKED/node.gz" >"$RT/node" && gunzip -c "$PACKED/better_sqlite3.node.gz" >"$RT/better_sqlite3.node" \
+    || fail "Could not unpack the runtime. Check free disk space (about 120 MB is needed)."
+  ( cd "$RT" && shasum -a 256 -c "$PACKED/SHA256SUMS" >/dev/null 2>&1 ) || fail "The unpacked runtime failed its integrity check. Reinstall DM Board from the disk image."
+  chmod 755 "$RT/node"
+  : >"$RT/.ok"
+fi
+NODE="$RT/node"
+
+# 4. Start the server detached, with the data folder as its working directory
+#    (data.db and uploads/ live there, so updating the app never touches them).
+say "starting DM Board $VERSION ($ARCH) on $DMBOARD_HOST:$PORT"
+cd "$DATA" || fail "Could not open \"$DATA\"."
+DMBOARD_PACKAGED=1 DMBOARD_VERSION="$VERSION" NODE_ENV=production \
+HOST="$DMBOARD_HOST" PORT="$PORT" BETTER_SQLITE3_BINDING="$RT/better_sqlite3.node" \
+  nohup "$NODE" "$RES/app/dist/index.cjs" >>"$LOG" 2>&1 </dev/null &
+PID=$!
+disown "$PID" 2>/dev/null
+
+# 5. Wait until it answers, then open the dashboard.
+i=0
+while [ "$i" -lt 100 ]; do
+  if [ -n "$(probe "$PORT")" ]; then open_dashboard "$PORT"; exit 0; fi
+  kill -0 "$PID" 2>/dev/null || fail "DM Board stopped while starting up."
+  sleep 0.2
+  i=$((i + 1))
+done
+fail "DM Board did not answer within 20 seconds."

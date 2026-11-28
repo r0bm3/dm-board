@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { KeyRound, Database, RefreshCw, Unlink, Loader2, BookOpen, Speaker, CheckCircle2, AlertTriangle } from "lucide-react";
+import { KeyRound, Database, RefreshCw, Unlink, Loader2, BookOpen, Speaker, CheckCircle2, AlertTriangle, Power, MonitorSmartphone } from "lucide-react";
 
 interface Stats { databaseBytes: number; audioBytes: number; audioCount: number; maps: { count: number; bytes: number }; imageCache: { count: number; bytes: number }; compendium: { count: number; compressedDetailBytes: number; tableBytes: number; indexBytes: number } }
 
@@ -110,6 +110,29 @@ function AudioHelp() {
   );
 }
 
+interface Health { app: string; packaged: boolean; version: string; dataDir: string | null }
+
+/** Only shown inside the desktop bundle, which runs without a Dock icon. */
+function DesktopApp() {
+  const { data: h } = useQuery<Health>({ queryKey: ["/api/health"], retry: false });
+  const [stopped, setStopped] = useState(false);
+  const quit = useMutation({ mutationFn: () => apiRequest("POST", "/api/quit"), onSuccess: () => setStopped(true) });
+  if (!h?.packaged) return null;
+  return (
+    <Panel title="Desktop app" icon={<MonitorSmartphone className="h-4 w-4" />} testId="panel-desktop"
+      actions={<Button size="sm" variant="destructive" onClick={() => quit.mutate()} disabled={quit.isPending || stopped} data-testid="button-quit"><Power className="mr-1.5 h-3.5 w-3.5" />Quit DM Board</Button>}>
+      {stopped ? (
+        <p className="text-sm" data-testid="text-stopped">DM Board has stopped. You can close this tab. Open the app again from Applications to restart it.</p>
+      ) : (
+        <div className="space-y-1.5 text-xs text-muted-foreground">
+          <p>Version <span className="font-mono text-foreground" data-testid="text-version">{h.version}</span>. DM Board runs in the background and shows no Dock icon. Opening it again from Applications brings this page back; closing the tab leaves it running until you quit here.</p>
+          {h.dataDir && <p>Your maps, sounds, and D&amp;D Beyond cache are stored in <span className="break-all font-mono text-foreground" data-testid="text-datadir">{h.dataDir}</span></p>}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
 export default function SettingsPage() {
   return (
     <div className="grid gap-4 xl:grid-cols-2">
@@ -117,6 +140,7 @@ export default function SettingsPage() {
       <CompendiumSync />
       <AudioHelp />
       <StoragePanel />
+      <DesktopApp />
     </div>
   );
 }

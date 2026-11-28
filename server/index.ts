@@ -52,7 +52,8 @@ app.use((req, res, next) => {
     if (path.startsWith("/api")) {
       let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
       if (capturedJsonResponse) {
-        logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
+        const body = JSON.stringify(capturedJsonResponse) ?? "";
+        logLine += ` :: ${body.length > 300 ? body.slice(0, 300) + "…" : body}`;
       }
 
       log(logLine);
@@ -93,14 +94,21 @@ app.use((req, res, next) => {
   // this serves both the API and the client.
   // It is the only port that is not firewalled.
   const port = parseInt(process.env.PORT || "5000", 10);
+  // HOST lets the desktop bundle bind to loopback only. reusePort is not
+  // supported on macOS (listen fails with ENOTSUP), so only ask for it on Linux.
+  const host = process.env.HOST || "0.0.0.0";
+  httpServer.on("error", (err: NodeJS.ErrnoException) => {
+    console.error(`listen failed on ${host}:${port}: ${err.code ?? err.message}`);
+    process.exit(err.code === "EADDRINUSE" ? 98 : 1);
+  });
   httpServer.listen(
     {
       port,
-      host: "0.0.0.0",
-      reusePort: true,
+      host,
+      ...(process.platform === "linux" ? { reusePort: true } : {}),
     },
     () => {
-      log(`serving on port ${port}`);
+      log(`serving on ${host}:${port}`);
     },
   );
 })();

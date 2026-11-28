@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { z } from "zod";
-import { storage, compendiumLite, compendiumDb, imageCache, storageStats, vacuum } from "./storage";
+import { storage, compendiumLite, compendiumDb, imageCache, storageStats, vacuum, sqlite } from "./storage";
 import { insertCustomEventSchema } from "@shared/schema";
 import type { DdbStatus, PlayerViewState, CharacterSummary, CompendiumSyncStatus } from "@shared/schema";
 import * as ddb from "./ddb";
@@ -49,7 +49,34 @@ async function importCharacter(id: number, token?: string) {
 
 const fail = (res: Response, e: any, code = 400) => res.status(e?.status === 404 ? 404 : code).json({ message: e?.message ?? String(e) });
 
+const PACKAGED = process.env.DMBOARD_PACKAGED === "1";
+const APP_VERSION = process.env.DMBOARD_VERSION || "dev";
+
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
+  // ---------- Desktop bundle ----------
+  if (PACKAGED) {
+    // By default the bundle only listens on loopback. Then refuse requests that arrive
+    // under another hostname (DNS rebinding) and state-changing requests sent by other
+    // websites. Skipped when the DM deliberately opens the board to the local network.
+    const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
+    const loopbackOnly = ["127.0.0.1", "localhost", "::1"].includes(process.env.HOST || "");
+    if (loopbackOnly) app.use((req, res, next) => {
+      if (!local.test(req.headers.host ?? "")) return res.status(403).json({ message: "Forbidden host" });
+      const origin = req.headers.origin;
+      if (origin && req.method !== "GET" && req.method !== "HEAD") {
+        let ok = false;
+        try { ok = local.test(new URL(origin).host); } catch {}
+        if (!ok) return res.status(403).json({ message: "Forbidden origin" });
+      }
+      next();
+    });
+    app.post("/api/quit", (_req, res) => {
+      res.json({ ok: true });
+      setTimeout(() => { try { sqlite.close(); } catch {} process.exit(0); }, 250);
+    });
+  }
+  app.get("/api/health", (_req, res) => res.json({ app: "dm-board", packaged: PACKAGED, version: APP_VERSION, dataDir: PACKAGED ? process.cwd() : null }));
+
   // ---------- Assets (maps + audio) ----------
   app.get("/api/assets", (req, res) => res.json(storage.listAssets(req.query.kind as string | undefined)));
 

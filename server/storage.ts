@@ -7,7 +7,9 @@ import zlib from "node:zlib";
 import fs from "node:fs";
 import { eq } from "drizzle-orm";
 
-const sqlite = new Database("data.db");
+// The desktop bundle ships one native addon per CPU architecture and points at the right one.
+const nativeBinding = process.env.BETTER_SQLITE3_BINDING || undefined;
+const sqlite = new Database("data.db", nativeBinding ? { nativeBinding } : {});
 sqlite.pragma("journal_mode = WAL");
 sqlite.exec(`
 CREATE TABLE IF NOT EXISTS assets (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, name TEXT NOT NULL, filename TEXT, data BLOB, mime TEXT NOT NULL, category TEXT NOT NULL DEFAULT 'Custom', loop INTEGER NOT NULL DEFAULT 0);
