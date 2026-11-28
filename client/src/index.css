@@ -4,48 +4,48 @@
 
 /* LIGHT MODE */
 :root {
-  --button-outline: rgba(0, 0, 0, 0.1);
+  --button-outline: rgba(255, 255, 255, 0.1);
   --badge-outline: rgba(0, 0, 0, 0.05);
-  --opaque-button-border-intensity: -8;
-  --elevate-1: rgba(0, 0, 0, 0.03);
-  --elevate-2: rgba(0, 0, 0, 0.08);
-  --background: 0 0% 100%;
-  --foreground: 0 0% 9%;
-  --border: 0 0% 91%;
-  --card: 0 0% 98%;
-  --card-foreground: 0 0% 9%;
-  --card-border: 0 0% 94%;
-  --sidebar: 0 0% 96%;
-  --sidebar-foreground: 0 0% 9%;
-  --sidebar-border: 0 0% 92%;
-  --sidebar-primary: 221 83% 53%;
-  --sidebar-primary-foreground: 0 0% 98%;
-  --sidebar-accent: 0 0% 89%;
-  --sidebar-accent-foreground: 0 0% 9%;
-  --sidebar-ring: 221 83% 53%;
-  --popover: 0 0% 95%;
-  --popover-foreground: 0 0% 9%;
-  --popover-border: 0 0% 91%;
-  --primary: 221 83% 53%;
-  --primary-foreground: 0 0% 98%;
-  --secondary: 0 0% 92%;
-  --secondary-foreground: 0 0% 9%;
-  --muted: 0 0% 93%;
-  --muted-foreground: 0 0% 40%;
-  --accent: 220 14% 92%;
-  --accent-foreground: 0 0% 9%;
-  --destructive: 0 84% 42%;
-  --destructive-foreground: 0 0% 98%;
-  --input: 0 0% 75%;
-  --ring: 221 83% 53%;
-  --chart-1: 221 83% 45%;
-  --chart-2: 262 83% 48%;
-  --chart-3: 173 58% 39%;
-  --chart-4: 43 74% 49%;
-  --chart-5: 27 87% 55%;
-  --font-sans: Open Sans, sans-serif;
-  --font-serif: Georgia, serif;
-  --font-mono: Menlo, monospace;
+  --opaque-button-border-intensity: 9;
+  --elevate-1: rgba(255, 255, 255, 0.04);
+  --elevate-2: rgba(255, 255, 255, 0.09);
+  --background: 30 12% 7%;
+  --foreground: 38 32% 88%;
+  --border: 30 9% 17%;
+  --card: 30 11% 9.5%;
+  --card-foreground: 38 32% 88%;
+  --card-border: 30 9% 15%;
+  --sidebar: 30 12% 5.5%;
+  --sidebar-foreground: 38 25% 82%;
+  --sidebar-border: 30 9% 13%;
+  --sidebar-primary: 28 88% 55%;
+  --sidebar-primary-foreground: 30 30% 8%;
+  --sidebar-accent: 30 10% 13%;
+  --sidebar-accent-foreground: 38 32% 90%;
+  --sidebar-ring: 28 88% 55%;
+  --popover: 30 11% 11%;
+  --popover-foreground: 38 32% 88%;
+  --popover-border: 30 9% 19%;
+  --primary: 28 88% 55%;
+  --primary-foreground: 30 40% 7%;
+  --secondary: 30 9% 15%;
+  --secondary-foreground: 38 30% 86%;
+  --muted: 30 9% 13%;
+  --muted-foreground: 34 12% 60%;
+  --accent: 30 10% 15%;
+  --accent-foreground: 38 32% 90%;
+  --destructive: 0 68% 48%;
+  --destructive-foreground: 38 40% 96%;
+  --input: 30 9% 22%;
+  --ring: 28 88% 55%;
+  --chart-1: 28 88% 55%;
+  --chart-2: 152 45% 48%;
+  --chart-3: 205 60% 58%;
+  --chart-4: 275 45% 65%;
+  --chart-5: 0 68% 56%;
+  --font-sans: 'Satoshi', 'Inter', sans-serif;
+  --font-serif: 'Gambetta', 'Georgia', serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   --radius: 0.5rem;
   --shadow-2xs: 0px 2px 0px 0px hsl(0 0% 0% / 0);
   --shadow-xs: 0px 2px 0px 0px hsl(0 0% 0% / 0);
@@ -107,40 +107,40 @@
   --opaque-button-border-intensity: 9;
   --elevate-1: rgba(255, 255, 255, 0.04);
   --elevate-2: rgba(255, 255, 255, 0.09);
-  --background: 0 0% 7%;
-  --foreground: 0 0% 98%;
-  --border: 0 0% 16%;
-  --card: 0 0% 9%;
-  --card-foreground: 0 0% 98%;
-  --card-border: 0 0% 13%;
-  --sidebar: 0 0% 11%;
-  --sidebar-foreground: 0 0% 98%;
-  --sidebar-border: 0 0% 15%;
-  --sidebar-primary: 221 83% 53%;
-  --sidebar-primary-foreground: 0 0% 98%;
-  --sidebar-accent: 0 0% 16%;
-  --sidebar-accent-foreground: 0 0% 98%;
-  --sidebar-ring: 221 83% 53%;
-  --popover: 0 0% 13%;
-  --popover-foreground: 0 0% 98%;
-  --popover-border: 0 0% 17%;
-  --primary: 221 83% 53%;
-  --primary-foreground: 0 0% 98%;
-  --secondary: 0 0% 18%;
-  --secondary-foreground: 0 0% 98%;
-  --muted: 0 0% 19%;
-  --muted-foreground: 0 0% 65%;
-  --accent: 220 9% 17%;
-  --accent-foreground: 0 0% 98%;
-  --destructive: 0 84% 42%;
-  --destructive-foreground: 0 0% 98%;
-  --input: 0 0% 30%;
-  --ring: 221 83% 53%;
-  --chart-1: 221 83% 65%;
-  --chart-2: 262 83% 68%;
-  --chart-3: 173 58% 55%;
-  --chart-4: 43 74% 65%;
-  --chart-5: 27 87% 65%;
+  --background: 30 12% 7%;
+  --foreground: 38 32% 88%;
+  --border: 30 9% 17%;
+  --card: 30 11% 9.5%;
+  --card-foreground: 38 32% 88%;
+  --card-border: 30 9% 15%;
+  --sidebar: 30 12% 5.5%;
+  --sidebar-foreground: 38 25% 82%;
+  --sidebar-border: 30 9% 13%;
+  --sidebar-primary: 28 88% 55%;
+  --sidebar-primary-foreground: 30 30% 8%;
+  --sidebar-accent: 30 10% 13%;
+  --sidebar-accent-foreground: 38 32% 90%;
+  --sidebar-ring: 28 88% 55%;
+  --popover: 30 11% 11%;
+  --popover-foreground: 38 32% 88%;
+  --popover-border: 30 9% 19%;
+  --primary: 28 88% 55%;
+  --primary-foreground: 30 40% 7%;
+  --secondary: 30 9% 15%;
+  --secondary-foreground: 38 30% 86%;
+  --muted: 30 9% 13%;
+  --muted-foreground: 34 12% 60%;
+  --accent: 30 10% 15%;
+  --accent-foreground: 38 32% 90%;
+  --destructive: 0 68% 48%;
+  --destructive-foreground: 38 40% 96%;
+  --input: 30 9% 22%;
+  --ring: 28 88% 55%;
+  --chart-1: 28 88% 55%;
+  --chart-2: 152 45% 48%;
+  --chart-3: 205 60% 58%;
+  --chart-4: 275 45% 65%;
+  --chart-5: 0 68% 56%;
   --shadow-2xs: 0px 2px 0px 0px hsl(0 0% 0% / 0);
   --shadow-xs: 0px 2px 0px 0px hsl(0 0% 0% / 0);
   --shadow-sm: 0px 2px 0px 0px hsl(0 0% 0% / 0), 0px 1px 2px -1px hsl(0 0% 0% / 0);
@@ -314,3 +314,21 @@
     inset: -1px;
   }
 }
+
+/* ---------- DM Board extras ---------- */
+.font-display { font-family: var(--font-serif); letter-spacing: -0.01em; }
+.tabular { font-variant-numeric: tabular-nums; }
+body {
+  background-image:
+    radial-gradient(1200px 600px at 85% -10%, hsl(28 70% 40% / 0.08), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, hsl(0 60% 35% / 0.06), transparent 60%);
+  background-attachment: fixed;
+}
+@keyframes dieroll { 0% { transform: rotate(-25deg) scale(.7); opacity: .2 } 60% { transform: rotate(8deg) scale(1.08); opacity: 1 } 100% { transform: rotate(0) scale(1) } }
+.animate-dieroll { animation: dieroll .45s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes ember-pulse { 0%,100% { box-shadow: 0 0 0 0 hsl(28 88% 55% / .0) } 50% { box-shadow: 0 0 0 6px hsl(28 88% 55% / .18) } }
+.animate-ember { animation: ember-pulse 1.6s ease-in-out infinite; }
+@keyframes slide-in { from { transform: translateY(-8px); opacity: 0 } to { transform: none; opacity: 1 } }
+.animate-slidein { animation: slide-in .3s cubic-bezier(.2,.8,.2,1) both; }
+@media (prefers-reduced-motion: reduce) { .animate-dieroll, .animate-ember, .animate-slidein { animation: none } }
+.map-checker { background-color: hsl(30 10% 8%); background-image: linear-gradient(45deg, hsl(30 10% 10%) 25%, transparent 25%), linear-gradient(-45deg, hsl(30 10% 10%) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, hsl(30 10% 10%) 75%), linear-gradient(-45deg, transparent 75%, hsl(30 10% 10%) 75%); background-size: 24px 24px; background-position: 0 0, 0 12px, 12px -12px, -12px 0; }
