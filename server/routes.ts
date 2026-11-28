@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { z } from "zod";
-import { storage, compendiumDb, imageCache, storageStats, vacuum } from "./storage";
+import { storage, compendiumLite, compendiumDb, imageCache, storageStats, vacuum } from "./storage";
 import { insertCustomEventSchema } from "@shared/schema";
 import type { DdbStatus, PlayerViewState, CharacterSummary, CompendiumSyncStatus } from "@shared/schema";
 import * as ddb from "./ddb";
@@ -241,6 +241,16 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.get("/api/compendium/status", (_req, res) => res.json({ ...sync, counts: compendiumDb.counts() }));
   app.post("/api/compendium/sync", (_req, res) => { runSync(); res.json({ ...sync, counts: compendiumDb.counts() }); });
 
+  app.get("/api/compendium/suggest", (req, res) => {
+    const q = String(req.query.q ?? "").trim();
+    const t = Date.now();
+    res.json({ results: q.length >= 2 ? compendiumLite.suggest(q, 12) : [], ms: Date.now() - t, synced: compendiumDb.counts() });
+  });
+  app.get("/api/compendium/entry/:kind/:id", (req, res) => {
+    const e = compendiumLite.get(req.params.kind, Number(req.params.id));
+    e ? res.json(e) : res.status(404).json({ message: "Not found" });
+  });
+
   app.get("/api/compendium/search", async (req, res) => {
     const q = String(req.query.q ?? "").trim();
     const type = String(req.query.type ?? "all");
@@ -294,6 +304,15 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.post("/api/storage/vacuum", (_req, res) => { vacuum(); res.json(storageStats()); });
 
   // ---------- Player view (shared screen) ----------
+  // soundboard scenes (campaign → scene → music / ambience / trigger pads)
+  app.get("/api/scenes", (_req, res) => res.json(storage.getSetting("scenes") ?? null));
+  app.put("/api/scenes", (req, res) => {
+    const b = req.body;
+    if (!b || !Array.isArray(b.campaigns)) return res.status(400).json({ message: "Invalid scenes payload" });
+    storage.setSetting("scenes", b);
+    res.json(b);
+  });
+  app.delete("/api/scenes", (_req, res) => { storage.deleteSetting("scenes"); res.json(null); });
   app.get("/api/player", (_req, res) => res.json({ ...defaultPlayer, ...(storage.getSetting<PlayerViewState>("player") ?? {}) }));
   app.put("/api/player", (req, res) => {
     const cur = { ...defaultPlayer, ...(storage.getSetting<PlayerViewState>("player") ?? {}) };

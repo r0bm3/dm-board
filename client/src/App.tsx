@@ -5,14 +5,31 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
+import { StoreProvider } from "@/state/store";
+import { Shell } from "@/components/Shell";
+import { EntrySheetHost } from "@/components/Compendium";
+import { Dashboard, DicePage, TimersPage, SoundsPage, CompendiumPage } from "@/pages/Simple";
+import MapsPage from "@/pages/Maps";
+import PartyPage from "@/pages/Party";
+import SettingsPage from "@/pages/Settings";
+import PlayerView from "@/pages/PlayerView";
 
-function AppRouter() {
+function DmApp() {
   return (
-    <Switch>
-      {/* Register a <Route path="..." component={...} /> for EVERY page linked in your sidebar/nav. Missing routes cause 404. */}
-      {/* <Route path="/" component={Home}/> */}
-      <Route component={NotFound} />
-    </Switch>
+    <Shell>
+      <Switch>
+        <Route path="/" component={Dashboard} />
+        <Route path="/sounds" component={SoundsPage} />
+        <Route path="/dice" component={DicePage} />
+        <Route path="/timers" component={TimersPage} />
+        <Route path="/maps" component={MapsPage} />
+        <Route path="/party" component={PartyPage} />
+        <Route path="/compendium" component={CompendiumPage} />
+        <Route path="/settings" component={SettingsPage} />
+        <Route component={NotFound} />
+      </Switch>
+      <EntrySheetHost />
+    </Shell>
   );
 }
 
@@ -21,9 +38,14 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <Toaster />
-        <Router hook={useHashLocation}>
-          <AppRouter />
-        </Router>
+        <StoreProvider>
+          <Router hook={useHashLocation}>
+            <Switch>
+              <Route path="/player" component={PlayerView} />
+              <Route component={DmApp} />
+            </Switch>
+          </Router>
+        </StoreProvider>
       </TooltipProvider>
     </QueryClientProvider>
   );

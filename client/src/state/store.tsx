@@ -51,7 +51,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     { id: uid(), label: "Turn timer", kind: "countdown", duration: 60_000, elapsed: 0, startedAt: null, sound: "alarm" },
     { id: uid(), label: "Short rest", kind: "countdown", duration: 60 * 60_000, elapsed: 0, startedAt: null, sound: "bell" },
   ]);
-  const [eventCfg, setEventCfgState] = useState<EventConfig>({ tables: ["wandering", "weather", "hazard"], minMinutes: 10, maxMinutes: 20, sound: "gong", pushToPlayers: false });
+  const [eventCfg, setEventCfgState] = useState<EventConfig>({ tables: ["wandering", "weather", "hazard", "deck", "deck-more", "deck-inspiration"], minMinutes: 10, maxMinutes: 20, sound: "gong", pushToPlayers: false });
   const [eventRunning, setEventRunning] = useState(false);
   const [nextEventAt, setNextEventAt] = useState<number | null>(null);
   const [eventLog, setEventLog] = useState<FiredEvent[]>([]);

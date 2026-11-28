@@ -1,0 +1,870 @@
+[
+ {
+  "id": "m-moorland",
+  "name": "Moorland Pipes",
+  "group": "Music",
+  "loop": true,
+  "file": "m-moorland.mp3",
+  "duration": "00:05:39",
+  "credit": {
+   "title": "Moorland",
+   "author": "Kevin MacLeod (incompetech.com)",
+   "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200106",
+   "license": "CC BY 4.0"
+  }
+ },
+ {
+  "id": "m-angevin",
+  "name": "Angevin Rite",
+  "group": "Music",
+  "loop": true,
+  "file": "m-angevin.mp3",
+  "duration": "00:04:41",
+  "credit": {
+   "title": "Angevin",
+   "author": "Kevin MacLeod (incompetech.com)",
+   "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200110",
+   "license": "CC BY 4.0"
+  }
+ },
+ {
+  "id": "m-heavy-heart",
+  "name": "Heavy Heart",
+  "group": "Music",
+  "loop": true,
+  "file": "m-heavy-heart.mp3",
+  "duration": "00:04:57",
+  "credit": {
+   "title": "Heavy Heart",
+   "author": "Kevin MacLeod (incompetech.com)",
+   "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600002",
+   "license": "CC BY 4.0"
+  }
+ },
+ {
+  "id": "m-myst-on-the-moor",
+  "name": "Myst on the Moor",
+  "group": "Music",
+  "loop": true,
+  "file": "m-myst-on-the-moor.mp3",
+  "duration": "00:03:49",
+  "credit": {
+   "title": "Myst on the Moor",
+   "author": "Kevin MacLeod (incompetech.com)",
+   "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600007",
+   "license": "CC BY 4.0"
+  }
+ },
+ {
+  "id": "m-baba-yaga",
+  "name": "Baba Yaga",
+  "group": "Music",
+  "loop": true,
+  "file": "m-baba-yaga.mp3",
+  "duration": "00:04:12",
+  "credit": {
+   "title": "Baba Yaga",
+   "author": "Kevin MacLeod (incompetech.com)",
+   "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500079",
+   "license": "CC BY 4.0"
+  }
+ },
+ {
+  "id": "m-come-play-with-me",
+  "name": "Come Play with Me",
+  "group": "Music",
+  "loop": true,
+  "file": "m-come-play-with-me.mp3",
+  "duration": "00:02:12",
+  "credit": {
+   "title": "Come Play with Me",
+   "author": "Kevin MacLeod (incompetech.com)",
+   "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400042",
+   "license": "CC BY 4.0"
+  }
+ },
+ {
+  "id": "m-unseen-horrors",
+  "name": "Unseen Horrors",
+  "group": "Music",
+  "loop": true,
+  "file": "m-unseen-horrors.mp3",
+  "duration": "00:04:11",
+  "credit": {
+   "title": "Unseen Horrors",
+   "author": "Kevin MacLeod (incompetech.com)",
+   "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400043",
+   "license": "CC BY 4.0"
+  }
+ },
+ {
+  "id": "m-ossuary-6---air",
+  "name": "Ossuary Air",
+  "group": "Music",
+  "loop": true,
+  "file": "m-ossuary-6---air.mp3",
+  "duration": "00:04:10",
+  "credit": {
+   "title": "Ossuary 6 - Air",
+   "author": "Kevin MacLeod (incompetech.com)",
+   "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500048",
+   "license": "CC BY 4.0"
+  }
+ },
+ {
+  "id": "m-drums-of-the-deep",
+  "name": "Drums of the Deep",
+  "group": "Music",
+  "loop": true,
+  "file": "m-drums-of-the-deep.mp3",
+  "duration": "00:02:54",
+  "credit": {
+   "title": "Drums of the Deep",
+   "author": "Kevin MacLeod (incompetech.com)",
+   "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400021",
+   "license": "CC BY 4.0"
+  }
+ },
+ {
+  "id": "m-oppressive-gloom",
+  "name": "Oppressive Gloom",
+  "group": "Music",
+  "loop": true,
+  "file": "m-oppressive-gloom.mp3",
+  "duration": "00:03:19",
+  "credit": {
+   "title": "Oppressive Gloom",
+   "author": "Kevin MacLeod (incompetech.com)",
+   "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100885",
+   "license": "CC BY 4.0"
+  }
+ },
+ {
+  "id": "m-this-house",
+  "name": "This House",
+  "group": "Music",
+  "loop": true,
+  "file": "m-this-house.mp3",
+  "duration": "00:04:29",
+  "credit": {
+   "title": "This House",
+   "author": "Kevin MacLeod (incompetech.com)",
+   "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500055",
+   "license": "CC BY 4.0"
+  }
+ },
+ {
+  "id": "m-gathering-darkness",
+  "name": "Gathering Darkness",
+  "group": "Music",
+  "loop": true,
+  "file": "m-gathering-darkness.mp3",
+  "duration": "00:04:25",
+  "credit": {
+   "title": "Gathering Darkness",
+   "author": "Kevin MacLeod (incompetech.com)",
+   "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100849",
+   "license": "CC BY 4.0"
+  }
+ },
+ {
+  "id": "m-magic-forest",
+  "name": "Magic Forest",
+  "group": "Music",
+  "loop": true,
+  "file": "m-magic-forest.mp3",
+  "duration": "00:04:20",
+  "credit": {
+   "title": "Magic Forest",
+   "author": "Kevin MacLeod (incompetech.com)",
+   "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600044",
+   "license": "CC BY 4.0"
+  }
+ },
+ {
+  "id": "m-waltz-of-the-carnies",
+  "name": "Waltz of the Carnies",
+  "group": "Music",
+  "loop": true,
+  "file": "m-waltz-of-the-carnies.mp3",
+  "duration": "00:03:58",
+  "credit": {
+   "title": "Waltz of the Carnies",
+   "author": "Kevin MacLeod (incompetech.com)",
+   "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400040",
+   "license": "CC BY 4.0"
+  }
+ },
+ {
+  "id": "m-southern-gothic",
+  "name": "Southern Gothic",
+  "group": "Music",
+  "loop": true,
+  "file": "m-southern-gothic.mp3",
+  "duration": "00:02:27",
+  "credit": {
+   "title": "Southern Gothic",
+   "author": "Kevin MacLeod (incompetech.com)",
+   "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2300004",
+   "license": "CC BY 4.0"
+  }
+ },
+ {
+  "id": "m-mary-celeste",
+  "name": "Mary Celeste",
+  "group": "Music",
+  "loop": true,
+  "file": "m-mary-celeste.mp3",
+  "duration": "00:02:42",
+  "credit": {
+   "title": "Mary Celeste",
+   "author": "Kevin MacLeod (incompetech.com)",
+   "url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500016",
+   "license": "CC BY 4.0"
+  }
+ },
+ {
+  "id": "forest-night",
+  "name": "Night Forest",
+  "group": "Ambience",
+  "loop": true,
+  "file": "forest-night.mp3",
+  "duration": 120,
+  "credit": {
+   "title": "OwlsForestApril82012.wav",
+   "author": "kvgarlic",
+   "url": "https://freesound.org/people/kvgarlic/sounds/151241/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "moor-wind",
+  "name": "Moorland Wind",
+  "group": "Ambience",
+  "loop": true,
+  "file": "moor-wind.mp3",
+  "duration": 120,
+  "credit": {
+   "title": "winter wind 01c.aiff",
+   "author": "klangfabrik",
+   "url": "https://freesound.org/people/klangfabrik/sounds/117513/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "crow-field",
+  "name": "Crow Fields",
+  "group": "Ambience",
+  "loop": true,
+  "file": "crow-field.mp3",
+  "duration": 108.5,
+  "credit": {
+   "title": "Crows.wav",
+   "author": "ken788",
+   "url": "https://freesound.org/people/ken788/sounds/386768/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "storm",
+  "name": "Rain & Thunder",
+  "group": "Ambience",
+  "loop": true,
+  "file": "storm.mp3",
+  "duration": 120,
+  "credit": {
+   "title": "Thunderstorm",
+   "author": "regosss",
+   "url": "https://freesound.org/people/regosss/sounds/238295/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "bayou",
+  "name": "Bayou Night",
+  "group": "Ambience",
+  "loop": true,
+  "file": "bayou.mp3",
+  "duration": 81.1,
+  "credit": {
+   "title": "FrogsAndCrickets_ExcerptB_JMA_24Bit_48k.wav",
+   "author": "greysound",
+   "url": "https://freesound.org/people/greysound/sounds/32655/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "old-house",
+  "name": "Creaking House",
+  "group": "Ambience",
+  "loop": true,
+  "file": "old-house.mp3",
+  "duration": 120,
+  "credit": {
+   "title": "Creaking Floor",
+   "author": "dudehg",
+   "url": "https://freesound.org/people/dudehg/sounds/395108/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "mine",
+  "name": "Dripping Mine",
+  "group": "Ambience",
+  "loop": true,
+  "file": "mine.mp3",
+  "duration": 89.8,
+  "credit": {
+   "title": "Water Dripping in Cave.wav",
+   "author": "Sclolex",
+   "url": "https://freesound.org/people/Sclolex/sounds/177958/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "crickets",
+  "name": "Graveyard Crickets",
+  "group": "Ambience",
+  "loop": true,
+  "file": "crickets.mp3",
+  "duration": 120,
+  "credit": {
+   "title": "Night Crickets Back Porch.aiff",
+   "author": "hdfreema",
+   "url": "https://freesound.org/people/hdfreema/sounds/333221/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "campfire",
+  "name": "Campfire",
+  "group": "Ambience",
+  "loop": true,
+  "file": "campfire.mp3",
+  "duration": 120,
+  "credit": {
+   "title": "campfire.wav",
+   "author": "Spandau",
+   "url": "https://freesound.org/people/Spandau/sounds/40699/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "bonfire",
+  "name": "Great Bonfire",
+  "group": "Ambience",
+  "loop": true,
+  "file": "bonfire.mp3",
+  "duration": 120,
+  "credit": {
+   "title": "Fire Large Roar And Hiss With Crackles.mp3",
+   "author": "theoneandtruelybitch",
+   "url": "https://freesound.org/people/theoneandtruelybitch/sounds/698209/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "train",
+  "name": "Steam Train",
+  "group": "Ambience",
+  "loop": true,
+  "file": "train.mp3",
+  "duration": 120,
+  "credit": {
+   "title": "Steam Train Interior.MP3",
+   "author": "allh",
+   "url": "https://freesound.org/people/allh/sounds/133099/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "crowd",
+  "name": "Festival Crowd",
+  "group": "Ambience",
+  "loop": true,
+  "file": "crowd.mp3",
+  "duration": 115.9,
+  "credit": {
+   "title": "skal cheers vikings banquet",
+   "author": "Artiom_Constantinov",
+   "url": "https://freesound.org/people/Artiom_Constantinov/sounds/856541/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "swarm",
+  "name": "Insect Swarm",
+  "group": "Ambience",
+  "loop": true,
+  "file": "swarm.mp3",
+  "duration": 120,
+  "credit": {
+   "title": "swarm of flies.wav",
+   "author": "bruno.auzet",
+   "url": "https://freesound.org/people/bruno.auzet/sounds/692840/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "pigeons",
+  "name": "Pigeon Roost",
+  "group": "Ambience",
+  "loop": true,
+  "file": "pigeons.mp3",
+  "duration": 120,
+  "credit": {
+   "title": "Pigeons_Marseille_1",
+   "author": "nicotep",
+   "url": "https://freesound.org/people/nicotep/sounds/741562/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "heartbeat",
+  "name": "Heartbeat",
+  "group": "Ambience",
+  "loop": true,
+  "file": "heartbeat.mp3",
+  "duration": 120,
+  "credit": {
+   "title": "Heartbeats 61.wav",
+   "author": "patobottos",
+   "url": "https://freesound.org/people/patobottos/sounds/369017/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "whispers",
+  "name": "Whispers",
+  "group": "Ambience",
+  "loop": true,
+  "file": "whispers.mp3",
+  "duration": 18.7,
+  "credit": {
+   "title": "Ghostly Whispers",
+   "author": "dimbark1",
+   "url": "https://freesound.org/people/dimbark1/sounds/316797/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "musicbox",
+  "name": "Music Box",
+  "group": "Ambience",
+  "loop": true,
+  "file": "musicbox.mp3",
+  "duration": 67.4,
+  "credit": {
+   "title": "creepy music box.wav",
+   "author": "Modification1089",
+   "url": "https://freesound.org/people/Modification1089/sounds/274379/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "drone",
+  "name": "Dread Drone",
+  "group": "Ambience",
+  "loop": true,
+  "file": "drone.mp3",
+  "duration": 120,
+  "credit": {
+   "title": "terror ambience.mp3",
+   "author": "burning-mir",
+   "url": "https://freesound.org/people/burning-mir/sounds/155142/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "bell",
+  "name": "Church Bell",
+  "group": "Stingers",
+  "loop": false,
+  "file": "bell.mp3",
+  "duration": 19.9,
+  "credit": {
+   "title": "ChurchBellKonstanz.wav",
+   "author": "edschaefer",
+   "url": "https://freesound.org/people/edschaefer/sounds/341866/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "wolf",
+  "name": "Wolf Howl",
+  "group": "Creatures",
+  "loop": false,
+  "file": "wolf.mp3",
+  "duration": 8.1,
+  "credit": {
+   "title": "Wolf howl",
+   "author": "NaturesTemper",
+   "url": "https://freesound.org/people/NaturesTemper/sounds/398430/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "owl",
+  "name": "Owl Hoot",
+  "group": "Creatures",
+  "loop": false,
+  "file": "owl.mp3",
+  "duration": 4.4,
+  "credit": {
+   "title": "Owl Hoot",
+   "author": "Breviceps",
+   "url": "https://freesound.org/people/Breviceps/sounds/465697/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "raven",
+  "name": "Raven Caw",
+  "group": "Creatures",
+  "loop": false,
+  "file": "raven.mp3",
+  "duration": 2.7,
+  "credit": {
+   "title": "raven x3",
+   "author": "nielstii",
+   "url": "https://freesound.org/people/nielstii/sounds/346318/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "crow-flock",
+  "name": "Crows Take Flight",
+  "group": "Creatures",
+  "loop": false,
+  "file": "crow-flock.mp3",
+  "duration": 7.5,
+  "credit": {
+   "title": "121003 Pigeon flock fly away, wing flaps, Toronto.wav",
+   "author": "TRP",
+   "url": "https://freesound.org/people/TRP/sounds/616623/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "growl",
+  "name": "Beast Growl",
+  "group": "Creatures",
+  "loop": false,
+  "file": "growl.mp3",
+  "duration": 6.1,
+  "credit": {
+   "title": "Monster Roar 2.wav",
+   "author": "quadraslayer",
+   "url": "https://freesound.org/people/quadraslayer/sounds/398908/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "cackle",
+  "name": "Witch Cackle",
+  "group": "Creatures",
+  "loop": false,
+  "file": "cackle.mp3",
+  "duration": 3.5,
+  "credit": {
+   "title": "Witch's Laugh.wav",
+   "author": "NikoMyth",
+   "url": "https://freesound.org/people/NikoMyth/sounds/348142/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "child-laugh",
+  "name": "Child's Laugh",
+  "group": "Creatures",
+  "loop": false,
+  "file": "child-laugh.mp3",
+  "duration": 5.7,
+  "credit": {
+   "title": "child's laugh",
+   "author": "darlingfordays",
+   "url": "https://freesound.org/people/darlingfordays/sounds/203528/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "scream",
+  "name": "Distant Scream",
+  "group": "Creatures",
+  "loop": false,
+  "file": "scream.mp3",
+  "duration": 4.5,
+  "credit": {
+   "title": "Demonic Woman Scream.wav",
+   "author": "nick121087",
+   "url": "https://freesound.org/people/nick121087/sounds/333832/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "flies",
+  "name": "Flies",
+  "group": "Creatures",
+  "loop": false,
+  "file": "flies.mp3",
+  "duration": 28.8,
+  "credit": {
+   "title": "Fly.wav",
+   "author": "BeeProductive",
+   "url": "https://freesound.org/people/BeeProductive/sounds/395593/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "horse",
+  "name": "Galloping Horse",
+  "group": "Creatures",
+  "loop": false,
+  "file": "horse.mp3",
+  "duration": 5.8,
+  "credit": {
+   "title": "Horse Galloping.wav",
+   "author": "Max_Headroom",
+   "url": "https://freesound.org/people/Max_Headroom/sounds/175356/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "door",
+  "name": "Creaking Door",
+  "group": "Foley",
+  "loop": false,
+  "file": "door.mp3",
+  "duration": 6.8,
+  "credit": {
+   "title": "squeak_01.wav",
+   "author": "joedeshon",
+   "url": "https://freesound.org/people/joedeshon/sounds/339184/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "twig",
+  "name": "Branch Snap",
+  "group": "Foley",
+  "loop": false,
+  "file": "twig.mp3",
+  "duration": 0.6,
+  "credit": {
+   "title": "Crack of branch 3.wav",
+   "author": "deleted_user_2104797",
+   "url": "https://freesound.org/people/deleted_user_2104797/sounds/164472/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "leaves",
+  "name": "Footsteps in Leaves",
+  "group": "Foley",
+  "loop": false,
+  "file": "leaves.mp3",
+  "duration": 21.5,
+  "credit": {
+   "title": "walking the leaves",
+   "author": "Magdaadga",
+   "url": "https://freesound.org/people/Magdaadga/sounds/420390/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "chains",
+  "name": "Rattling Chains",
+  "group": "Foley",
+  "loop": false,
+  "file": "chains.mp3",
+  "duration": 6.2,
+  "credit": {
+   "title": "Chains.wav",
+   "author": "cribbler",
+   "url": "https://freesound.org/people/cribbler/sounds/370877/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "bones",
+  "name": "Bones Rattle",
+  "group": "Foley",
+  "loop": false,
+  "file": "bones.mp3",
+  "duration": 5.5,
+  "credit": {
+   "title": "Rattling Bones.wav",
+   "author": "spookymodem",
+   "url": "https://freesound.org/people/spookymodem/sounds/202102/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "dig",
+  "name": "Gravedigger Shovel",
+  "group": "Foley",
+  "loop": false,
+  "file": "dig.mp3",
+  "duration": 27.3,
+  "credit": {
+   "title": "Digging a Hole and Shovelling Soil/Dirt 2",
+   "author": "Ali_6868",
+   "url": "https://freesound.org/people/Ali_6868/sounds/384362/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "dice",
+  "name": "Dice Cup",
+  "group": "Foley",
+  "loop": false,
+  "file": "dice.mp3",
+  "duration": 7.6,
+  "credit": {
+   "title": "Dice (1) shake in cup var.wav",
+   "author": "2BACH",
+   "url": "https://freesound.org/people/2BACH/sounds/185969/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "gore",
+  "name": "Flesh Squelch",
+  "group": "Foley",
+  "loop": false,
+  "file": "gore.mp3",
+  "duration": 1.8,
+  "credit": {
+   "title": "Watermelon_Squelch4.wav",
+   "author": "lolamadeus",
+   "url": "https://freesound.org/people/lolamadeus/sounds/159669/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "whistle",
+  "name": "Train Whistle",
+  "group": "Stingers",
+  "loop": false,
+  "file": "whistle.mp3",
+  "duration": 3.2,
+  "credit": {
+   "title": "Steam Whistle.mp3",
+   "author": "Bidone",
+   "url": "https://freesound.org/people/Bidone/sounds/71778/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "thunder",
+  "name": "Thunder Crack",
+  "group": "Stingers",
+  "loop": false,
+  "file": "thunder.mp3",
+  "duration": 14.3,
+  "credit": {
+   "title": "Thunder Clap 4",
+   "author": "jzielke011",
+   "url": "https://freesound.org/people/jzielke011/sounds/338088/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "jester",
+  "name": "Jester Bells",
+  "group": "Stingers",
+  "loop": false,
+  "file": "jester.mp3",
+  "duration": 2.9,
+  "credit": {
+   "title": "Single jingle bells shaking 044 - Weak - Short 8",
+   "author": "Wastefield",
+   "url": "https://freesound.org/people/Wastefield/sounds/691326/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "gong",
+  "name": "Ritual Gong",
+  "group": "Stingers",
+  "loop": false,
+  "file": "gong.mp3",
+  "duration": 6.0,
+  "credit": {
+   "title": "gong.WAV",
+   "author": "BOSS MUSIC",
+   "url": "https://freesound.org/people/BOSS MUSIC/sounds/121800/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "hit",
+  "name": "Horror Sting",
+  "group": "Stingers",
+  "loop": false,
+  "file": "hit.mp3",
+  "duration": 7.4,
+  "credit": {
+   "title": "Plucked Horror Stinger",
+   "author": "zombieallen",
+   "url": "https://freesound.org/people/zombieallen/sounds/725225/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "chant",
+  "name": "Monastery Chant",
+  "group": "Ambience",
+  "loop": true,
+  "file": "chant.mp3",
+  "duration": 17.8,
+  "credit": {
+   "title": "Gregorian Chant in a Church in spain",
+   "author": "Elmer_Tom",
+   "url": "https://freesound.org/people/Elmer_Tom/sounds/787598/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "knock",
+  "name": "Knocking",
+  "group": "Foley",
+  "loop": false,
+  "file": "knock.mp3",
+  "duration": 7.0,
+  "credit": {
+   "title": "Knock on the door",
+   "author": "HunteR4708",
+   "url": "https://freesound.org/people/HunteR4708/sounds/256513/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "violins",
+  "name": "Scary Violins",
+  "group": "Stingers",
+  "loop": false,
+  "file": "violins.mp3",
+  "duration": 13.3,
+  "credit": {
+   "title": "ScaryViolins.ogg",
+   "author": "lennyboy",
+   "url": "https://freesound.org/people/lennyboy/sounds/244417/",
+   "license": "CC0 1.0"
+  }
+ },
+ {
+  "id": "sheep",
+  "name": "Sheep Bleating",
+  "group": "Creatures",
+  "loop": false,
+  "file": "sheep.mp3",
+  "duration": 15.5,
+  "credit": {
+   "title": "Sheep bleating",
+   "author": "zachrau",
+   "url": "https://freesound.org/people/zachrau/sounds/362283/",
+   "license": "CC0 1.0"
+  }
+ }
+]

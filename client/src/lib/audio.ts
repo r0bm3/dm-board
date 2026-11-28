@@ -83,7 +83,7 @@ class AudioEngine {
   setMaster(v: number) {
     this.masterVolume = v;
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02);
-    this.fileEls.forEach((el) => { el.volume = Math.min(1, ((el as any)._vol ?? 1) * v); });
+    this.fileEls.forEach((el) => { el.volume = Math.min(1, ((el as any)._vol ?? 1) * v * ((el as any)._fade ?? 1)); });
     this.emit();
   }
 
@@ -110,21 +110,46 @@ class AudioEngine {
   stop(key: string) { this.playing.get(key)?.stop(); }
   stopAll() { Array.from(this.playing.values()).forEach((p) => p.stop()); }
 
-  playFile(key: string, name: string, url: string, loop: boolean, vol = 1) {
+  /** Smoothly ramp an element towards (_vol * master * k) */
+  private ramp(el: HTMLAudioElement, from: number, to: number, ms: number, done?: () => void) {
+    const t0 = performance.now();
+    (el as any)._fade = from;
+    const step = () => {
+      const k = Math.min(1, (performance.now() - t0) / Math.max(1, ms));
+      const f = from + (to - from) * k;
+      (el as any)._fade = f;
+      el.volume = Math.max(0, Math.min(1, ((el as any)._vol ?? 1) * this.masterVolume * f));
+      if (k < 1) requestAnimationFrame(step); else done?.();
+    };
+    requestAnimationFrame(step);
+  }
+
+  playFile(key: string, name: string, url: string, loop: boolean, vol = 1, opts: { fadeIn?: number; fadeOut?: number } = {}) {
     this.ensure();
     const el = new Audio();
     el.crossOrigin = "anonymous";
+    el.preload = "auto";
     el.src = url;
     el.loop = loop;
     (el as any)._vol = vol;
-    el.volume = Math.min(1, vol * this.masterVolume);
+    (el as any)._key = key;
+    el.volume = opts.fadeIn ? 0 : Math.min(1, vol * this.masterVolume);
     this.fileEls.add(el);
     if (this.sinkId) this.applySink(el);
-    const cleanup = () => { el.pause(); el.src = ""; this.fileEls.delete(el); };
+    const fadeOut = opts.fadeOut ?? (loop ? 900 : 0);
+    const cleanup = () => {
+      const kill = () => { el.pause(); el.src = ""; this.fileEls.delete(el); };
+      if (fadeOut && !el.paused) this.ramp(el, (el as any)._fade ?? 1, 0, fadeOut, kill); else kill();
+    };
     const entry = this.register(key, name, loop, cleanup);
     el.addEventListener("ended", () => entry.stop());
-    el.play().catch((e) => { console.warn(e); entry.stop(); });
+    el.play().then(() => { if (opts.fadeIn) this.ramp(el, 0, 1, opts.fadeIn); }).catch((e) => { console.warn(e); entry.stop(); });
     return el;
+  }
+
+  /** Change the volume of something already playing (by key) */
+  setVolume(key: string, vol: number) {
+    this.fileEls.forEach((el) => { if ((el as any)._key === key) { (el as any)._vol = vol; el.volume = Math.min(1, vol * this.masterVolume * ((el as any)._fade ?? 1)); } });
   }
 
   playSynth(key: string, name: string, loop: boolean, gen: (ctx: AudioContext, out: GainNode) => { stop: () => void; duration?: number }, vol = 1) {

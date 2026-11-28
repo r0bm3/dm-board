@@ -99,6 +99,34 @@ export function storageStats() {
 
 export function vacuum() { sqlite.pragma("wal_checkpoint(TRUNCATE)"); sqlite.exec("VACUUM"); }
 
+export const compendiumLite = {
+  /** Autocomplete: names only, no detail decompression. */
+  suggest(q: string, limit = 12) {
+    const toks = q.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\s'-]/g, " ").split(/\s+/).filter(Boolean).slice(0, 6);
+    if (!toks.length) return [];
+    const fq = toks.map((t) => `"${t}"*`).join(" ");
+    let rows = sqlite.prepare(
+      `SELECT c.kind, c.ddb_id id, c.name, c.subtitle, c.source, c.owned, c.avatar_url avatarUrl,
+              CASE WHEN lower(c.name) = lower(?) THEN 0 WHEN lower(c.name) LIKE lower(?) THEN 1 ELSE 2 END exact
+       FROM compendium_fts f JOIN compendium c ON c.rid = f.rowid
+       WHERE compendium_fts MATCH ? ORDER BY exact, c.owned DESC, length(c.name), bm25(compendium_fts) LIMIT ?`,
+    ).all(q, `${q}%`, `name : (${fq})`, limit) as any[];
+    if (!rows.length) {
+      const sq = q.toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (sq.length >= 3) rows = sqlite.prepare(
+        `SELECT kind, ddb_id id, name, subtitle, source, owned, avatar_url avatarUrl FROM compendium
+         WHERE replace(replace(replace(lower(name),' ',''),'-',''),'''','') LIKE ? ORDER BY owned DESC, length(name) LIMIT ?`,
+      ).all(`%${sq}%`, limit) as any[];
+    }
+    return rows.map((r) => ({ kind: r.kind, id: r.id, name: r.name, subtitle: r.subtitle, source: r.source, owned: !!r.owned, avatarUrl: r.avatarUrl }));
+  },
+  get(kind: string, id: number): CompendiumHit | undefined {
+    const r = sqlite.prepare("SELECT * FROM compendium WHERE kind = ? AND ddb_id = ?").get(kind, id) as any;
+    if (!r) return undefined;
+    return { kind: r.kind, id: r.ddb_id, name: r.name, subtitle: r.subtitle, source: r.source, owned: !!r.owned, url: r.url ?? undefined, avatarUrl: r.avatar_url, snippet: r.snippet, detail: JSON.parse(zlib.inflateRawSync(r.detail).toString("utf8")) };
+  },
+};
+
 export const imageCache = {
   get(url: string) { return sqlite.prepare("SELECT mime, data FROM image_cache WHERE url = ?").get(url) as { mime: string; data: Buffer } | undefined; },
   put(url: string, mime: string, data: Buffer) { sqlite.prepare("INSERT OR REPLACE INTO image_cache (url, mime, data, fetched_at) VALUES (?,?,?,?)").run(url, mime, data, Date.now()); },

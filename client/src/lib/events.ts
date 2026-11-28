@@ -1,8 +1,115 @@
 // Built-in random-event tables. [[XdY]] gets rolled when the event fires.
-export interface EventEntry { text: string; weight?: number; severity?: "calm" | "notable" | "danger" }
+export interface EventEntry { text: string; weight?: number; severity?: "calm" | "notable" | "danger"; source?: string }
 export interface EventTable { id: string; name: string; entries: EventEntry[] }
 
+
+// ---- The Deck of Many Things (DMG / SRD 5.1) — weights follow the 22-card d100 table ----
+const D = (name: string, text: string, w: number, severity: EventEntry["severity"]) => ({ text: `The ${name} card — ${text}`, weight: w, severity, source: "Deck of Many Things" });
+const DECK_CLASSIC: EventEntry[] = [
+  D("Balance", "the drawer's alignment flips to its opposite", 5, "notable"),
+  D("Comet", "defeat the next hostile foe alone to gain enough XP for a level", 5, "notable"),
+  D("Donjon", "the drawer vanishes into an extradimensional prison; no more draws", 4, "danger"),
+  D("Euryale", "a medusa-like curse: −2 to saving throws until a god or the Fates lifts it", 4, "danger"),
+  D("Fates", "the drawer may later erase one event as if it never happened", 5, "calm"),
+  D("Flames", "a powerful devil becomes the drawer's lifelong enemy", 4, "danger"),
+  D("Fool", "lose 10,000 XP, discard, and draw again", 4, "danger"),
+  D("Gem", "25 pieces of jewelry (2,000 gp each) or 50 gems (1,000 gp each) appear", 5, "calm"),
+  D("Jester", "gain 10,000 XP — or draw two extra cards", 5, "notable"),
+  D("Key", "a rare-or-better magic weapon appears in the drawer's hands", 5, "calm"),
+  D("Knight", "a loyal 4th-level fighter appears to serve the drawer", 5, "calm"),
+  D("Moon", "the drawer may cast wish [[1d3]] times", 5, "notable"),
+  D("Puzzle", "Intelligence drops by [[1d4+1]]; may draw one extra card", 4, "danger"),
+  D("Rogue", "a trusted NPC secretly becomes the drawer's enemy", 4, "danger"),
+  D("Ruin", "all non-magical wealth and property is lost", 4, "danger"),
+  D("Sage", "within a year, one question asked in meditation gets a true answer", 5, "calm"),
+  D("Skull", "an avatar of death appears and must be fought alone", 4, "danger"),
+  D("Star", "one ability score rises by 2 (max 24)", 5, "calm"),
+  D("Sun", "gain 50,000 XP and a random wondrous item", 5, "calm"),
+  D("Talons", "every magic item the drawer carries is destroyed", 4, "danger"),
+  D("Throne", "mastery of Persuasion and a keep — currently overrun by monsters", 5, "notable"),
+  D("Void", "the drawer's soul is torn out and imprisoned; no more draws", 4, "danger"),
+];
+
+// ---- The Book of Many Things (2023): Deck of Many More Things — 44 new cards (summaries) ----
+const M = (name: string, text: string, severity: EventEntry["severity"]) => ({ text: `The ${name} card — ${text}`, severity, source: "The Book of Many Things" });
+const DECK_MORE: EventEntry[] = [
+  M("Aberration", "the drawer gains telepathy", "calm"),
+  M("Beast", "the drawer is transformed into a beast for [[2d12]] days", "danger"),
+  M("Book", "the drawer learns [[1d6+2]] new languages", "calm"),
+  M("Bridge", "the drawer can cast time stop [[1d3]] times", "notable"),
+  M("Campfire", "the drawer instantly gains the benefits of a long rest", "calm"),
+  M("Cavern", "the drawer gains a climbing speed and can walk on walls and ceilings", "calm"),
+  M("Celestial", "luminous feathered wings sprout — 30 ft flying speed", "calm"),
+  M("Construct", "a homunculus appears and treats the drawer as its creator", "calm"),
+  M("Corpse", "the drawer drops to 0 HP and starts making death saves", "danger"),
+  M("Crossroads", "the drawer ages or grows younger by [[1d10]] years", "notable"),
+  M("Door", "the drawer can open a gate [[1d4]] times", "notable"),
+  M("Dragon", "a dragon egg hatches into a loyal wyrmling", "calm"),
+  M("Elemental", "the drawer gains immunity to one elemental damage type", "calm"),
+  M("Expert", "Dexterity increases by 2", "calm"),
+  M("Fey", "the drawer is pulled into the Feywild; no more draws", "danger"),
+  M("Fiend", "a fiend appears and offers a bargain", "notable"),
+  M("Giant", "the drawer grows [[2d10]] inches and gains 20 max HP", "calm"),
+  M("Humanoid", "the drawer may stop drawing right now", "calm"),
+  M("Lance", "every ability score increases by 1", "calm"),
+  M("Mage", "Intelligence increases by 2", "calm"),
+  M("Map", "within a year, learn the exact location of something or someone familiar", "calm"),
+  M("Maze", "the drawer gains [[1d3]] levels of exhaustion", "danger"),
+  M("Mine", "a pile of [[2d6]] gems (5,000 gp each) and [[1d10]] chunks of ore appear", "calm"),
+  M("Monstrosity", "a hostile Large monstrosity (CR 10 or lower) appears and attacks", "danger"),
+  M("Ooze", "a gelatinous cube appears and engulfs the drawer", "danger"),
+  M("Path", "walking speed increases by 10 ft", "calm"),
+  M("Pit", "a pit opens — fall [[3d6*10]] ft", "danger"),
+  M("Plant", "the drawer can speak with plants once per long rest", "calm"),
+  M("Priest", "Wisdom increases by 2", "calm"),
+  M("Prisoner", "glowing chains bind the drawer, suppressing magic; no more draws", "danger"),
+  M("Ring", "a rare-or-better magic ring appears on the drawer's finger", "calm"),
+  M("Shield", "a rare-or-better suit of magic armor appears", "calm"),
+  M("Ship", "the drawer gains proficiency in three skills", "calm"),
+  M("Staff", "a rare-or-better rod, staff, or wand appears", "calm"),
+  M("Stairway", "reduce remaining draws by two, or take a rare wondrous item", "notable"),
+  M("Statue", "the drawer is turned to marble", "danger"),
+  M("Tavern", "Charisma increases by 2", "calm"),
+  M("Temple", "a deity grants one guaranteed divine intervention", "notable"),
+  M("Tomb", "within a year, the drawer can cast true resurrection once", "notable"),
+  M("Tower", "draw two extra cards and keep only one", "notable"),
+  M("Tree", "the drawer's skin turns to bark: AC 15 + Dex, vulnerable to fire", "notable"),
+  M("Undead", "a revenant rises and hunts the drawer for a year", "danger"),
+  M("Warrior", "Strength increases by 2", "calm"),
+  M("Well", "the drawer learns three cantrips from any list", "calm"),
+];
+
+// ---- The Book of Many Things: Inspiration Deck (free D&D Beyond handout) — in-combat boons ----
+const I = (name: string, text: string) => ({ text: `A random PC draws ${name} (inspiration) — ${text}`, severity: "calm" as const, source: "The Book of Many Things" });
+const DECK_INSPIRATION: EventEntry[] = [
+  I("Balance", "after dealing damage, spend a Hit Die to heal"),
+  I("Comet", "mark a chosen foe — it's vulnerable to your damage until someone else hits it"),
+  I("Donjon", "blink into an empty demiplane until the end of your next turn"),
+  I("Euryale", "force a creature to roll a saving throw with disadvantage"),
+  I("Fates", "reroll a d20 you just rolled (must use the new roll)"),
+  I("Flames", "add 1d6 fire damage to a hit"),
+  I("Fool", "reaction: knock prone the creature that just damaged you"),
+  I("Gem", "take an additional action on your turn"),
+  I("Jester", "Disengage as a bonus action"),
+  I("Key", "bonus action: teleport 30 ft to a space you can see"),
+  I("Knight", "reaction: impose disadvantage on an attack roll"),
+  I("Moon", "bonus action: regain a 1st-level slot or one daily ability use"),
+  I("Puzzle", "advantage on a saving throw"),
+  I("Rogue", "advantage on an attack roll"),
+  I("Ruin", "a creature has disadvantage on ability checks until its next turn ends"),
+  I("Sage", "Help or Search as a bonus action"),
+  I("Skull", "a shroud of death deals 1d6 necrotic to foes ending turns adjacent to you"),
+  I("Star", "advantage on an ability check"),
+  I("Sun", "reaction: blind a creature that hits you in melee"),
+  I("Talons", "bonus action: reduce an adjacent creature's speed to 0"),
+  I("Throne", "reaction: frighten the creature that damaged you"),
+  I("Void", "reaction: resistance to the damage you just took"),
+];
+
 export const BUILTIN_TABLES: EventTable[] = [
+  { id: "deck", name: "Deck of Many Things", entries: DECK_CLASSIC },
+  { id: "deck-more", name: "Book of Many Things: Deck of Many More Things", entries: DECK_MORE },
+  { id: "deck-inspiration", name: "Book of Many Things: Inspiration Deck", entries: DECK_INSPIRATION },
   { id: "wandering", name: "Wandering Encounters", entries: [
     { text: "[[1d4+1]] goblins burst from the brush, demanding a toll", severity: "danger" },
     { text: "A wounded owlbear crashes through the trees, frenzied", severity: "danger" },
