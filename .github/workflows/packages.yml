@@ -23,7 +23,7 @@ concurrency:
 
 env:
   LIBDMG_COMMIT: e18579b391950589b9ed16ee630c54ce4319bb29
-  RCODESIGN_URL: https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz
+  APPLE_CODESIGN_URL: https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz
 
 jobs:
   build:
@@ -58,7 +58,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends hfsprogs nsis flatpak flatpak-builder cmake zlib1g-dev libbz2-dev xz-utils
           pip install ziglang==0.17.1 ds_store==1.3.4
           mkdir -p "$HOME/tools"
-          curl -fsSL "$RCODESIGN_URL" | tar xz -C "$HOME/tools" --strip-components=1
+          curl -fsSL "$APPLE_CODESIGN_URL" | tar xz -C "$HOME/tools" --strip-components=1
           git clone https://github.com/mozilla/libdmg-hfsplus.git "$HOME/tools/libdmg-hfsplus"
           git -C "$HOME/tools/libdmg-hfsplus" checkout -q "$LIBDMG_COMMIT"
           cmake -S "$HOME/tools/libdmg-hfsplus" -B "$HOME/tools/libdmg-hfsplus/build" -DCMAKE_BUILD_TYPE=Release > /dev/null
