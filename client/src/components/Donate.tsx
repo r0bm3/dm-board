@@ -1,16 +1,34 @@
+import { useState } from "react";
 import { ExternalLink, Heart } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const CREATORS = [
-  { id: "macleod", name: "Kevin MacLeod", what: "Wrote the music in the built-in sound pack.", action: "Donate at incompetech.com", href: "https://incompetech.com/donate.html" },
-  { id: "avantris", name: "Legends of Avantris", what: "Makers of The Crooked Moon.", action: "Their YouTube channel", href: "https://www.youtube.com/@LegendsofAvantris" },
+  { id: "macleod", name: "Kevin MacLeod", what: "Wrote the music in the built-in sound pack.", where: "incompetech.com", href: "https://incompetech.com/donate.html" },
+  { id: "avantris", name: "Legends of Avantris", what: "Makers of The Crooked Moon.", where: "their YouTube channel", href: "https://www.youtube.com/@LegendsofAvantris" },
 ];
 
-/** Sends people to the creators whose work DM Board leans on. DM Board itself takes no money. */
+/**
+ * One button that sends people to the creators whose work DM Board leans on. It only
+ * redirects: the chosen pages open in the browser, and anything to do with money happens
+ * there. DM Board never sees, takes or passes on a payment.
+ */
 export function Donate({ compact = false }: { compact?: boolean }) {
+  const [picked, setPicked] = useState<string[]>(CREATORS.map((c) => c.id));
+  const [waiting, setWaiting] = useState<string[]>([]); // pages the browser held back
+  const chosen = CREATORS.filter((c) => picked.includes(c.id));
+  const go = () => {
+    // browsers may allow only one new tab per click; the rest are offered as plain links
+    setWaiting(chosen.filter((c) => {
+      const w = window.open(c.href, "_blank");
+      if (w) w.opener = null;
+      return !w;
+    }).map((c) => c.id));
+  };
   return (
-    <Popover>
+    <Popover onOpenChange={(o) => { if (!o) setWaiting([]); }}>
       <PopoverTrigger asChild>
         <button type="button" aria-label="Donate" data-testid={compact ? "button-donate-compact" : "button-donate"}
           className={cn("flex items-center rounded-md border border-border text-sm text-muted-foreground hover-elevate", compact ? "h-9 w-9 justify-center" : "w-full gap-2.5 px-3 py-2")}>
@@ -18,18 +36,32 @@ export function Donate({ compact = false }: { compact?: boolean }) {
         </button>
       </PopoverTrigger>
       <PopoverContent side={compact ? "bottom" : "top"} align={compact ? "end" : "start"} className="w-72 p-3" data-testid="panel-donate">
-        <p className="text-sm font-medium">Support the creators</p>
-        <div className="mt-2 flex flex-col gap-2">
+        <p className="text-sm font-medium">Who would you like to support?</p>
+        <div className="mt-2 flex flex-col gap-1">
           {CREATORS.map((c) => (
-            <a key={c.id} href={c.href} target="_blank" rel="noopener noreferrer" data-testid={`link-donate-${c.id}`}
-              className="block rounded-md border border-border px-3 py-2 hover-elevate">
-              <span className="block text-sm font-medium">{c.name}</span>
-              <span className="block text-xs text-muted-foreground">{c.what}</span>
-              <span className="mt-1 flex items-center gap-1 text-xs text-primary">{c.action}<ExternalLink className="h-3 w-3" /></span>
-            </a>
+            <label key={c.id} className="flex cursor-pointer items-start gap-2.5 rounded-md px-2 py-1.5 hover-elevate">
+              <Checkbox className="mt-0.5" checked={picked.includes(c.id)} data-testid={`check-donate-${c.id}`}
+                onCheckedChange={(v) => { setWaiting([]); setPicked((p) => (v ? [...p, c.id] : p.filter((x) => x !== c.id))); }} />
+              <span>
+                <span className="block text-sm font-medium">{c.name}</span>
+                <span className="block text-xs text-muted-foreground">{c.what} Opens {c.where}.</span>
+              </span>
+            </label>
           ))}
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">DM Board is free, takes no donations and is not affiliated with either.</p>
+        <Button className="mt-3 w-full" disabled={!chosen.length} onClick={go} data-testid="button-donate-go">
+          Continue<ExternalLink className="ml-1.5 h-3.5 w-3.5" />
+        </Button>
+        {waiting.length > 0 && (
+          <div className="mt-2 text-xs" data-testid="text-donate-waiting">
+            <p className="text-muted-foreground">Your browser held a page back. Open it here:</p>
+            {CREATORS.filter((c) => waiting.includes(c.id)).map((c) => (
+              <a key={c.id} href={c.href} target="_blank" rel="noopener noreferrer" className="mt-1 flex items-center gap-1 text-primary underline"
+                onClick={() => setWaiting((w) => w.filter((x) => x !== c.id))} data-testid={`link-donate-${c.id}`}>{c.name}<ExternalLink className="h-3 w-3" /></a>
+            ))}
+          </div>
+        )}
+        <p className="mt-2 text-xs text-muted-foreground">You are sent to their own pages. DM Board handles no payments and is not affiliated with either.</p>
       </PopoverContent>
     </Popover>
   );

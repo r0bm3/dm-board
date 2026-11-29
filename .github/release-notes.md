@@ -25,12 +25,16 @@ for the full guide.
 
 ## In this version
 
-- **Maps: scrolling and zoom are separate.** The mouse wheel or trackpad now scrolls
+- **Donate button.** One button in the sidebar (a heart in the header on a phone):
+  tick Kevin MacLeod, who wrote the bundled music, Legends of Avantris, the makers of
+  The Crooked Moon, or both, and your browser is sent to their own pages. DM Board
+  only redirects; it handles no payments.
+- **Maps: scrolling and zoom are separate (from 1.3.3).** The mouse wheel or trackpad now scrolls
   the map up and down instead of resizing it. Zoom has its own buttons in the corner
   of the map; pinching, or Ctrl/Cmd with the wheel, also zooms.
-- **Maps open at the largest size the screen allows.** **Fill** and **Whole** switch
+- **Maps open at the largest size the screen allows (from 1.3.3).** **Fill** and **Whole** switch
   between that and the entire map in view, and a new button puts the map full screen.
-- **Actions and spells on the map.** Click a token for its attacks, spells and
+- **Actions and spells on the map (from 1.3.3).** Click a token for its attacks, spells and
   features: from the D&D Beyond sheet for a character, from the compendium for a
   marker named after a monster. Choose one, click the target, and it is animated on
   the map for everyone. Players can only use their own character. Nothing is rolled

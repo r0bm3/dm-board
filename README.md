@@ -50,6 +50,7 @@ DM Board is free software under the GNU General Public License, version 3 or lat
 - [Troubleshooting](#troubleshooting)
 - [Sounds and credits](#sounds-and-credits)
 - [Licence and trademarks](#licence-and-trademarks)
+- [Donate](#donate)
 
 ## Quick Tour
 
@@ -1180,13 +1181,6 @@ any error the server reported.
 
 ## Sounds and credits
 
-The **Donate** button in the sidebar (the heart in the header on a phone) links to
-[Kevin MacLeod's donation page](https://incompetech.com/donate.html), who wrote the
-bundled music, and to the
-[Legends of Avantris YouTube channel](https://www.youtube.com/@LegendsofAvantris), the
-makers of The Crooked Moon. DM Board itself takes no donations and is not affiliated
-with either.
-
 The bundled pack contains 62 files:
 
 - 16 music tracks by Kevin MacLeod (incompetech.com), licensed under
@@ -1236,3 +1230,16 @@ Document 5.1) and from *The Book of Many Things* (which is not). The Crooked Moo
 campaign preset contains scene names based on that book's chapters and locations. No
 rulebook text is reproduced. If you are a rights holder and want something removed,
 open an issue.
+
+## Donate
+
+DM Board is free and takes no donations. If you want to give something back, give it
+to the people whose work it leans on.
+
+The **Donate** button in the sidebar (the heart in the header on a phone) asks who you
+want to support, with a check box each, and then sends your browser to their own pages:
+[Kevin MacLeod's donation page](https://incompetech.com/donate.html), who wrote the
+bundled music, and the
+[Legends of Avantris YouTube channel](https://www.youtube.com/@LegendsofAvantris), the
+makers of The Crooked Moon. It is a redirect and nothing more: DM Board handles no
+payments and is not affiliated with either.
