@@ -32,7 +32,7 @@ DM Board is free software under the GNU General Public License, version 3 or lat
 
 ## Contents
 
-- [A Quick Tour](#a-quick-tour)
+- [Quick Tour](#quick-tour)
 - [Features](#features)
 - [Install](#install)
 - [Browsers](#browsers)
@@ -51,9 +51,9 @@ DM Board is free software under the GNU General Public License, version 3 or lat
 - [Sounds and credits](#sounds-and-credits)
 - [Licence and trademarks](#licence-and-trademarks)
 
-## A Quick Tour
+## Quick Tour
 
-The screenshots were taken in Chromium with made-up characters and a map drawn
+The screenshots were taken with made-up characters and a map drawn
 for this page.
 
 **Dashboard.** The soundboard, dice, random events and timers of the current scene on
