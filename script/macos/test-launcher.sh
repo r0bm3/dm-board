@@ -29,7 +29,8 @@ gzip -1n < "$T/rt/better_sqlite3.node" > "$RT/better_sqlite3.node.gz"
 
 cat > "$T/fake/open" <<'F'
 #!/bin/bash
-if [ "$1" = "-b" ] && [ -n "$FAKE_NO_FIREFOX" ]; then exit 1; fi
+# FAKE_MISSING lists bundle ids of browsers that are "not installed".
+if [ "$1" = "-b" ]; then case " $FAKE_MISSING " in *" $2 "*) exit 1 ;; esac; fi
 echo "$*" >> "$FAKE_LOG.open"
 F
 cat > "$T/fake/osascript" <<'F'
@@ -58,7 +59,7 @@ check "database created in the data folder" "[ -f '$DATA/data.db' ]"
 check "uploads folder in the data folder" "[ -d '$DATA/uploads' ]"
 check "nothing written into the bundle" "diff -rq '$SRC_APP/Contents/Resources/app' '$RES/app' >/dev/null"
 check "Firefox asked to open the dashboard" "grep -qx -- '-b org.mozilla.firefox http://127.0.0.1:8420/' '$FAKE_LOG.open'"
-check "health reports the packaged build" "curl -s http://127.0.0.1:8420/api/health | grep -q '\"packaged\":true,\"version\":\"1.0.0\"'"
+check "health reports the packaged build" "curl -s http://127.0.0.1:8420/api/health | grep -q '\"packaged\":true,\"version\":\"$(cat "$RES/VERSION")\"'"
 check "dashboard page served" "curl -s http://127.0.0.1:8420/ | grep -qi '<div id=\"root\"'"
 check "bundled sound served" "[ \$(api http://127.0.0.1:8420/packs/folk-horror/\$(ls '$RES/app/dist/public/packs/folk-horror' | head -1)) = 200 ]"
 check "listens on loopback only" "ss -ltn | grep ':8420 ' | grep -q '127.0.0.1:8420'"
@@ -73,8 +74,19 @@ check "no second server" "[ \$(servers) = 1 ]"
 check "dashboard reopened" "[ \$(opens) = $((before + 1)) ]"
 
 echo "no Firefox installed"
-FAKE_NO_FIREFOX=1 launch
+FAKE_MISSING="org.mozilla.firefox" launch
+check "falls back to Google Chrome" "tail -1 '$FAKE_LOG.open' | grep -qx -- '-b com.google.Chrome http://127.0.0.1:8420/'"
+
+echo "neither Firefox nor Chrome installed"
+FAKE_MISSING="org.mozilla.firefox com.google.Chrome" launch
 check "falls back to the default browser" "tail -1 '$FAKE_LOG.open' | grep -qx 'http://127.0.0.1:8420/'"
+
+echo "Chrome preferred in config.env"
+echo 'DMBOARD_BROWSER=chrome' > "$DATA/config.env"; launch
+check "Chrome asked first" "tail -1 '$FAKE_LOG.open' | grep -qx -- '-b com.google.Chrome http://127.0.0.1:8420/'"
+echo 'DMBOARD_BROWSER=default' > "$DATA/config.env"; launch
+check "default browser honoured" "tail -1 '$FAKE_LOG.open' | grep -qx 'http://127.0.0.1:8420/'"
+rm -f "$DATA/config.env"
 
 echo "update to a newer version"
 echo 1.0.1 > "$RES/VERSION"; launch

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=DM Board
+GenericName=Dungeon Master Dashboard
+Comment=Soundboard, timers, dice, maps and compendium search for running a D&D session
+Exec=dm-board
+Icon=com.dmboard.DMBoard
+Terminal=false
+StartupNotify=false
+Categories=Game;RolePlaying;
+Keywords=dnd;dungeons;dragons;soundboard;dice;

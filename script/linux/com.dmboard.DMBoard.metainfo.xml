@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.dmboard.DMBoard</id>
+  <name>DM Board</name>
+  <summary>Dungeon master dashboard that runs in your browser</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>DM Board runs a small local server and opens its dashboard in your browser:
+    a scene-based soundboard, timers with random events, a dice roller, maps,
+    party tracking and compendium search. Firefox is the browser it is built for;
+    Google Chrome is also supported.</p>
+  </description>
+  <launchable type="desktop-id">com.dmboard.DMBoard.desktop</launchable>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="@VERSION@" date="@DATE@" />
+  </releases>
+</component>

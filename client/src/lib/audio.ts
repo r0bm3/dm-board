@@ -2,7 +2,7 @@
 // All synthesized sounds run through a single AudioContext whose output is
 // captured into a MediaStream and played by a hidden <audio> element. Uploaded
 // files play through their own <audio> elements. Every element supports
-// HTMLMediaElement.setSinkId(), which lets Firefox (116+) and Chromium route
+// HTMLMediaElement.setSinkId(), which lets Firefox (116+) and Google Chrome route
 // audio to a specific output: USB-C DAC/headset, HDMI/DisplayPort monitor or TV,
 // Bluetooth speaker, etc. AirPlay: in Safari a native picker is offered; in
 // Firefox, choose AirPlay as the macOS system output and use "System default".
@@ -68,6 +68,15 @@ class AudioEngine {
     const dev = await md.selectAudioOutput();
     await this.setSink(dev.deviceId);
     return dev;
+  }
+
+  /**
+   * Chrome has no output picker of its own: it only lists speakers after the page has
+   * been allowed to use the microphone. Ask once, then drop the stream straight away.
+   */
+  async unlockOutputs(): Promise<void> {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach((t) => t.stop());
   }
 
   async listOutputs(): Promise<MediaDeviceInfo[]> {

@@ -33,6 +33,7 @@ export function OutputPicker() {
   const refresh = async () => setDevices(await audio.listOutputs());
   useEffect(() => { refresh(); const h = () => refresh(); navigator.mediaDevices?.addEventListener?.("devicechange", h); return () => navigator.mediaDevices?.removeEventListener?.("devicechange", h); }, []);
   const current = devices.find((d) => d.deviceId === sink);
+  const named = devices.some((d) => d.deviceId && d.deviceId !== "default" && d.label);
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -44,7 +45,7 @@ export function OutputPicker() {
         <div className="flex flex-col gap-3">
           <div>
             <p className="text-sm font-semibold">Audio output</p>
-            <p className="text-xs text-muted-foreground">Detected {help.title} · {browser === "firefox" ? "Firefox" : browser === "safari" ? "Safari" : browser === "chromium" ? "Chrome/Edge" : "browser"}</p>
+            <p className="text-xs text-muted-foreground">Detected {help.title} · {browser === "firefox" ? "Firefox" : browser === "safari" ? "Safari" : browser === "chromium" ? "Chrome" : "browser"}</p>
           </div>
           <div className="flex items-center gap-2">
             <Volume2 className="h-4 w-4 text-muted-foreground" />
@@ -65,6 +66,15 @@ export function OutputPicker() {
                   try { const d = await audio.chooseOutput(); if (d) { setSink(d.deviceId); setMsg(`Sending audio to ${d.label}`); } await refresh(); }
                   catch (e: any) { setMsg(e?.name === "NotAllowedError" ? "The browser blocked device selection here. Open the app in its own tab and try again." : String(e?.message ?? e)); }
                 }}><Speaker className="mr-1.5 h-4 w-4" />Choose output (USB-C / HDMI / Bluetooth)</Button>
+              )}
+              {!audio.selectSupported && !named && (
+                <>
+                  <Button size="sm" variant="secondary" data-testid="button-list-outputs" onClick={async () => {
+                    try { await audio.unlockOutputs(); await refresh(); setMsg("Outputs listed. Pick one above."); }
+                    catch (e: any) { setMsg(e?.name === "NotAllowedError" ? "Chrome needs microphone permission to list speakers. Allow it from the icon in the address bar, then try again." : e?.name === "NotFoundError" ? "Chrome only lists speakers when a microphone is connected. Change the system output instead." : String(e?.message ?? e)); }
+                  }}><Speaker className="mr-1.5 h-4 w-4" />List outputs (USB-C / HDMI / Bluetooth)</Button>
+                  <p className="text-xs text-muted-foreground">Chrome asks for microphone access before it will name your speakers. DM Board never records; the microphone is released immediately.</p>
+                </>
               )}
             </>
           ) : <p className="text-xs text-muted-foreground">This browser can't pick outputs per page — change the system output instead.</p>}

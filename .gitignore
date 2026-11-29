@@ -17,3 +17,5 @@ data.db-journal
 uploads/
 .package-macos/
 release/
+.package-windows/
+.package-flatpak/

@@ -21,7 +21,7 @@ export const OUTPUT_HELP: Record<OS, { title: string; steps: string[] }> = {
   macos: {
     title: "macOS",
     steps: [
-      "USB-C / HDMI / DisplayPort: plug in the TV, monitor, or DAC, then pick it with “Choose output” (Firefox) or the device list.",
+      "USB-C / HDMI / DisplayPort: plug in the TV, monitor, or DAC, then pick it with “Choose output” (Firefox) or “List outputs” (Chrome).",
       "AirPlay in Safari: use the AirPlay button here to send sound to an Apple TV, HomePod, or AirPlay speaker.",
       "AirPlay in Firefox or Chrome: open Control Center → Sound and pick the AirPlay speaker, then leave this app on “System default”.",
       "Tip: Audio MIDI Setup → “+” → Create Multi-Output Device plays to the laptop and the TV at the same time.",
@@ -30,12 +30,12 @@ export const OUTPUT_HELP: Record<OS, { title: string; steps: string[] }> = {
   linux: {
     title: "Linux Mint",
     steps: [
-      "HDMI / USB-C: plug in the display or DAC, then pick it with “Choose output” (Firefox) or the device list. HDMI outputs need the matching profile under Sound Settings → Hardware.",
+      "HDMI / USB-C: plug in the display or DAC, then pick it with “Choose output” (Firefox) or “List outputs” (Chrome). HDMI outputs need the matching profile under Sound Settings → Hardware.",
       "AirPlay: install PipeWire's AirPlay module (pipewire-module-raop-discover) or pulseaudio-module-raop. AirPlay speakers then appear as normal outputs you can pick here.",
       "Bluetooth speakers show up as outputs once paired in Bluetooth Manager.",
     ],
   },
-  windows: { title: "Windows", steps: ["Pick HDMI / USB outputs with the device list. AirPlay needs a third-party sender such as TuneBlade."] },
+  windows: { title: "Windows", steps: ["Pick HDMI / USB outputs with “Choose output” (Firefox) or “List outputs” (Chrome). AirPlay needs a third-party sender such as TuneBlade."] },
   ios: { title: "iPhone / iPad", steps: ["Use the AirPlay button here, or Control Center → AirPlay."] },
   other: { title: "Your device", steps: ["Pick an output from the device list, or change the system output."] },
 };

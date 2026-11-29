@@ -19,10 +19,10 @@ mkdir -p "$DATA" "$LOGDIR"
 # Optional overrides, one KEY=value per line:
 #   DMBOARD_PORT=8420            first port to try
 #   DMBOARD_HOST=127.0.0.1       set to 0.0.0.0 to reach the board from other devices
-#   DMBOARD_BROWSER=org.mozilla.firefox   bundle id of the browser to open
+#   DMBOARD_BROWSER=auto         auto | firefox | chrome | default | a bundle id
 DMBOARD_PORT=8420
 DMBOARD_HOST=127.0.0.1
-DMBOARD_BROWSER=org.mozilla.firefox
+DMBOARD_BROWSER=auto
 [ -f "$DATA/config.env" ] && . "$DATA/config.env"
 
 say() { echo "$(date '+%Y-%m-%d %H:%M:%S') [launcher] $*" >>"$LOG"; }
@@ -37,9 +37,20 @@ Log: $LOG" >/dev/null 2>&1
   exit 1
 }
 
+# Firefox is the browser DM Board is built for; Google Chrome is the supported
+# alternative. Whichever is installed is used, in that order, before the default browser.
 open_dashboard() {
-  local url="http://127.0.0.1:$1/"
-  open -b "$DMBOARD_BROWSER" "$url" 2>/dev/null || open "$url"
+  local url="http://127.0.0.1:$1/" b
+  case "$DMBOARD_BROWSER" in
+    default) set -- ;;
+    chrome | com.google.Chrome) set -- com.google.Chrome org.mozilla.firefox ;;
+    auto | firefox | org.mozilla.firefox | "") set -- org.mozilla.firefox com.google.Chrome ;;
+    *) set -- "$DMBOARD_BROWSER" org.mozilla.firefox com.google.Chrome ;;
+  esac
+  for b in "$@"; do
+    if open -b "$b" "$url" 2>/dev/null; then say "opened $url in $b"; return 0; fi
+  done
+  if open "$url"; then say "opened $url in the default browser"; else say "could not open a browser; the dashboard is at $url"; fi
 }
 
 # Prints the health reply when a DM Board server answers on the port.

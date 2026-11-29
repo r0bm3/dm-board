@@ -1,0 +1,95 @@
+#!/bin/bash
+# Runs on a real Mac (GitHub Actions): installs DM Board from the disk image the way a
+# person would, starts it, and checks that it serves the dashboard.
+#   script/ci/test-macos.sh <DM-Board-x.y.z-macOS.dmg>     (VERSION and ARCH may be set)
+set -uo pipefail
+DMG="${1:?path to the .dmg}"
+APP="/Applications/DM Board.app"
+DATA="$HOME/Library/Application Support/DM Board"
+LOG="$HOME/Library/Logs/DM Board/server.log"
+EV="$PWD/evidence"; mkdir -p "$EV"
+pass=0; failn=0
+ok()  { pass=$((pass + 1)); echo "  ok    $1"; }
+bad() { failn=$((failn + 1)); echo "  FAIL  $1"; }
+check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+health() { curl -fsS --max-time 2 http://127.0.0.1:8420/api/health 2>/dev/null; }
+servers() { pgrep -f "app/dist/index.cjs" | wc -l | tr -d ' '; }
+shot() { screencapture -x "$EV/$1.png" 2>/dev/null || true; }
+
+echo "machine: $(sw_vers -productName) $(sw_vers -productVersion), $(uname -m)"
+shasum -a 256 "$DMG"
+
+echo "disk image"
+# Mark it the way a browser download is marked, so the quarantine path is the real one.
+xattr -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Firefox;$(uuidgen)" "$DMG"
+check "image passes hdiutil verify" "hdiutil verify -quiet '$DMG'"
+MNT="$(mktemp -d)/vol"
+check "image mounts" "hdiutil attach '$DMG' -nobrowse -readonly -mountpoint '$MNT' >/dev/null"
+ls -la "$MNT"
+check "volume holds the app" "[ -d '$MNT/DM Board.app' ]"
+check "volume has the Applications shortcut" "[ \"\$(readlink '$MNT/Applications')\" = /Applications ]"
+check "volume has a Finder layout" "[ -f '$MNT/.DS_Store' ]"
+
+echo "install (copy to Applications)"
+rm -rf "$APP"
+check "app copies to /Applications" "ditto '$MNT/DM Board.app' '$APP'"
+hdiutil detach "$MNT" -quiet || true
+xattr -l "$APP" | sed 's/^/    /'
+if xattr -p com.apple.quarantine "$APP" >/dev/null 2>&1; then echo "    (the copy carries the download quarantine flag)"; fi
+
+echo "bundle"
+check "codesign accepts the ad hoc seal" "codesign --verify --deep --strict --verbose=2 '$APP'"
+codesign -dv --verbose=2 "$APP" 2>&1 | sed 's/^/    /'
+archs="$(lipo -archs "$APP/Contents/MacOS/DM Board")"
+check "launcher is universal ($archs)" "echo '$archs' | grep -q arm64 && echo '$archs' | grep -q x86_64"
+check "Info.plist is valid" "plutil -lint '$APP/Contents/Info.plist' >/dev/null"
+echo "    Gatekeeper's verdict on the unsigned app (a rejection is expected):"
+spctl --assess --type execute -vv "$APP" 2>&1 | sed 's/^/      /'
+
+echo "first launch"
+# The documented step for an unsigned download; without it macOS shows the Open Anyway prompt.
+xattr -cr "$APP"
+check "quarantine flag cleared by xattr -cr" "! xattr -p com.apple.quarantine '$APP' >/dev/null 2>&1"
+check "open starts the app" "open '$APP'"
+for i in $(seq 90); do [ -n "$(health)" ] && break; sleep 1; done
+h="$(health)"; echo "    $h"
+check "server answers on 127.0.0.1:8420" "[ -n '$h' ]"
+check "it is the packaged build${VERSION:+ $VERSION}" "echo '$h' | grep -q '\"packaged\":true,\"version\":\"${VERSION:-[0-9.]*}\"'"
+check "data folder is in Application Support" "[ -f '$DATA/data.db' ]"
+rt="$(ls -d "$DATA"/.runtime/*-"${ARCH:-*}" 2>/dev/null | head -1)"
+check "runtime unpacked for this CPU ($(basename "${rt:-none}"))" "[ -x '$rt/node' ]"
+codesign -dvv "$rt/node" 2>&1 | grep -E 'Authority|TeamIdentifier' | sed 's/^/    /'
+check "Node.js kept its Developer ID signature" "codesign --verify --strict '$rt/node' && codesign -dvv '$rt/node' 2>&1 | grep -q 'Authority=Developer ID Application'"
+check "running natively ($("$rt/node" -p process.arch 2>/dev/null))" "[ \"\$('$rt/node' -p process.arch)\" = '${ARCH:-$("$rt/node" -p process.arch)}' ]"
+check "dashboard page served" "curl -fsS http://127.0.0.1:8420/ | grep -qi '<div id=\"root\"'"
+check "database answers (search)" "[ \"\$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:8420/api/compendium/suggest?q=gob')\" = 200 ]"
+check "a bundled sound is served" "[ \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8420/packs/folk-horror/bell.mp3)\" = 200 ]"
+grep '\[launcher\]' "$LOG" | sed 's/^/    /'
+check "launcher opened a browser" "grep -q '\[launcher\] opened http://127.0.0.1:8420/' '$LOG'"
+sleep 6; shot dashboard
+echo "    browsers running: $(pgrep -lf -i 'firefox|Google Chrome' | awk '{print $2}' | sort -u | tr '\n' ' ')"
+
+echo "second launch"
+open "$APP"; sleep 4
+check "still exactly one server" "[ \"$(servers)\" = 1 ]"
+
+echo "quit"
+check "quit request accepted" "[ \"\$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8420/api/quit)\" = 200 ]"
+sleep 2
+check "server stopped" "[ \"\$(servers)\" = 0 ] && [ -z \"\$(health)\" ]"
+
+echo "relaunch keeps data"
+open "$APP"
+for i in $(seq 30); do [ -n "$(health)" ] && break; sleep 1; done
+check "starts again with the same data" "[ -n \"\$(health)\" ] && [ -f '$DATA/data.db' ]"
+curl -s -X POST http://127.0.0.1:8420/api/quit >/dev/null; sleep 1
+
+echo "Finder window of the disk image"
+xattr -d com.apple.quarantine "$DMG" 2>/dev/null
+open "$DMG" && sleep 8 && shot dmg-window
+hdiutil detach "/Volumes/DM Board" -quiet 2>/dev/null || true
+
+cp "$LOG" "$EV/server.log" 2>/dev/null
+echo
+echo "$pass passed, $failn failed"
+[ "$failn" = 0 ] || { echo "--- server.log ---"; tail -40 "$LOG"; exit 1; }

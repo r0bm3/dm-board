@@ -1,0 +1,233 @@
+# Builds the three desktop packages on Linux, then installs and starts each one on
+# the operating system it is meant for.
+#
+#   macOS    DM-Board-<version>-macOS.dmg                (Apple Silicon and Intel)
+#   Windows  DM-Board-<version>-Windows-x64-Setup.exe
+#   Linux    DM-Board-<version>-Linux-x86_64.flatpak
+#
+# Runs when started by hand (Actions > Packages > Run workflow) or when a tag such
+# as v1.1.0 is pushed; a tag also attaches the packages to a release.
+name: Packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LIBDMG_COMMIT: e18579b391950589b9ed16ee630c54ce4319bb29
+  RCODESIGN_URL: https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz
+
+jobs:
+  build:
+    name: Build packages
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install the app's dependencies
+        run: npm ci
+
+      - id: version
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Type-check and build
+        run: |
+          npm run check
+          npm run build
+
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends hfsprogs nsis flatpak flatpak-builder cmake zlib1g-dev libbz2-dev xz-utils
+          pip install ziglang==0.17.1 ds_store==1.3.4
+          mkdir -p "$HOME/tools"
+          curl -fsSL "$RCODESIGN_URL" | tar xz -C "$HOME/tools" --strip-components=1
+          git clone https://github.com/mozilla/libdmg-hfsplus.git "$HOME/tools/libdmg-hfsplus"
+          git -C "$HOME/tools/libdmg-hfsplus" checkout -q "$LIBDMG_COMMIT"
+          cmake -S "$HOME/tools/libdmg-hfsplus" -B "$HOME/tools/libdmg-hfsplus/build" -DCMAKE_BUILD_TYPE=Release > /dev/null
+          cmake --build "$HOME/tools/libdmg-hfsplus/build" -j4 > /dev/null
+          {
+            echo "RCODESIGN=$HOME/tools/rcodesign"
+            echo "MKFS_HFSPLUS=/usr/sbin/mkfs.hfsplus"
+            echo "HFSPLUS=$HOME/tools/libdmg-hfsplus/build/hfs/hfsplus"
+            echo "DMG=$HOME/tools/libdmg-hfsplus/build/dmg/dmg"
+            echo "SKIP_BUILD=1"
+          } >> "$GITHUB_ENV"
+
+      - name: macOS disk image
+        run: |
+          script/package-macos.sh
+          script/macos/test-launcher.sh ".package-macos/stage/DM Board.app"
+
+      - name: Windows installer
+        run: script/package-windows.sh
+
+      - name: Linux program folder and launcher test
+        run: |
+          STAGE_ONLY=1 script/package-flatpak.sh
+          script/desktop/test-launcher.sh .package-flatpak/stage
+
+      - name: Firefox and Google Chrome walk-through
+        run: |
+          npm install --no-save playwright-core@1
+          npx playwright-core install --with-deps firefox
+          google-chrome --version
+          export XDG_DATA_HOME="$RUNNER_TEMP/smoke-data"
+          .package-flatpak/stage/runtime/node .package-flatpak/stage/app/launcher.cjs --no-browser
+          node script/desktop/browser-smoke.mjs http://127.0.0.1:8420 firefox,chrome
+          .package-flatpak/stage/runtime/node .package-flatpak/stage/app/launcher.cjs --quit
+
+      - name: Let the Flatpak tools create sandboxes
+        run: |
+          # Ubuntu 24.04 can block unprivileged user namespaces, which bubblewrap needs.
+          if ! bwrap --unshare-user --dev-bind / / true 2>/dev/null; then
+            echo "::notice::bubblewrap was blocked by AppArmor on this runner; relaxing kernel.apparmor_restrict_unprivileged_userns"
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+
+      - name: Linux Flatpak
+        run: |
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          script/package-flatpak.sh
+
+      - name: Checksums
+        run: cd release && sha256sum DM-Board-* | tee SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: release/*.dmg
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: release/*.exe
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: release/*.flatpak
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: checksums
+          path: release/SHA256SUMS.txt
+          retention-days: 14
+
+  test-macos:
+    name: macOS (${{ matrix.label }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26
+            label: Apple Silicon, macOS 26
+            arch: arm64
+          - os: macos-15-intel
+            label: Intel, macOS 15
+            arch: x64
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: script/ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos
+          path: pkg
+      - name: Install from the disk image and run
+        run: bash script/ci/test-macos.sh pkg/*.dmg
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: macos-${{ matrix.arch }}-evidence
+          path: evidence
+          retention-days: 14
+          if-no-files-found: ignore
+
+  test-windows:
+    name: Windows
+    needs: build
+    runs-on: windows-2025
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: script/ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows
+          path: pkg
+      - name: Install, run, upgrade and uninstall
+        shell: pwsh
+        run: ./script/ci/test-windows.ps1 -Setup (Get-ChildItem pkg/*.exe)[0].FullName
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-evidence
+          path: evidence
+          retention-days: 14
+          if-no-files-found: ignore
+
+  test-linux:
+    name: Linux Flatpak (Ubuntu 24.04, the base of Linux Mint 22)
+    needs: build
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: script/ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux
+          path: pkg
+      - name: Install the bundle and run
+        run: bash script/ci/test-flatpak.sh pkg/*.flatpak
+
+  release:
+    name: Attach packages to the release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, test-macos, test-windows, test-linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          pattern: "{macos,windows,linux,checksums}"
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -lh out
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "DM Board ${GITHUB_REF_NAME#v}" \
+            --notes "Unsigned builds. Each package was installed and started on its own operating system before this release was created."
