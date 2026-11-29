@@ -13,10 +13,9 @@ DM Board is free software under the GNU General Public License, version 3 or lat
 
 > ## This project was vibe coded
 >
-> Every line in this repository was written by an AI agent (Perplexity Computer)
-> working from plain-language requests in a single long conversation. The person who
-> asked for it described what they wanted and tried the result; they did not write or
-> review the code line by line.
+> This repository heavily used an AI agent (Perplexity Computer) to write code,
+> I described what I wanted and tried the out the result; I've writen some of 
+> code and reviewed most of it.
 >
 > What that means for you:
 >
