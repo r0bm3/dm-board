@@ -82,7 +82,8 @@ check "launcher opened a browser" "grep -q '\[launcher\] opened http://127.0.0.1
 check "the app stays running with the server" "appup"
 lsappinfo info -only ApplicationType "DM Board" 2>&1 | sed 's/^/    /'
 lsappinfo list 2>/dev/null | grep -A6 '"DM Board"' | sed 's/^/    /'
-check "it is a regular app with a Dock icon" "{ lsappinfo info -only ApplicationType 'DM Board'; lsappinfo list | grep -A6 '\"DM Board\"'; } 2>/dev/null | grep -qi foreground"
+# grep -c reads to the end; grep -q stops early, which fails the pipeline under pipefail.
+check "it is a regular app with a Dock icon" "lsappinfo info -only ApplicationType 'DM Board' 2>/dev/null | grep -ci foreground >/dev/null"
 sleep 15; shot dashboard
 echo "    browsers running: $(pgrep -lf -i 'firefox|Google Chrome' | awk '{print $2}' | sort -u | tr '\n' ' ')"
 
