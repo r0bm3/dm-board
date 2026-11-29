@@ -136,6 +136,21 @@ async function main() {
   const shell = await request(`${local}/`);
   check("dashboard page is served", shell.status === 200 && /<div id="root"/.test(shell.buf.toString()));
 
+  // Appearance: one theme, kept in the database and served as CSS for the first paint.
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+  const theme0 = await request(`${local}/api/theme`);
+  check("appearance: dark with the shipped colours to begin with", theme0.json?.mode === "dark" && theme0.json?.image?.id === null && (await request(`${local}/api/theme.css`)).buf.toString() === "html:root{color-scheme:dark;}");
+  const bg = await request(`${local}/api/assets?kind=background&name=bg`, { method: "POST", headers: { "Content-Type": "image/png" }, body: png });
+  const themed = { mode: "light", dark: {}, light: { accent: "#3c7a36" }, image: { id: bg.json?.id, dim: 40, blur: 6, panels: 70 } };
+  const put = await request(`${local}/api/theme`, { method: "PUT", body: themed });
+  const css = (await request(`${local}/api/theme.css`)).buf.toString();
+  check("appearance: a saved theme comes back as CSS", put.status === 200 && css.includes("--primary:114.7 ") && css.includes("color-scheme:light") && css.includes(`url("assets/${bg.json?.id}/file")`) && css.includes("blur(6px)"), css.slice(0, 120));
+  check("appearance: the background image is not listed as a map", !(await request(`${local}/api/assets?kind=map`)).json?.some((a) => a.id === bg.json?.id));
+  for (const [what, bad] of [["a colour that is not hex", { ...themed, light: { accent: "red;}body{display:none" } }], ["an unknown mode", { ...themed, mode: "sepia" }], ["a missing image", { ...themed, image: { ...themed.image, id: 99999 } }], ["a number out of range", { ...themed, image: { ...themed.image, blur: 500 } }]]) {
+    check(`appearance: ${what} is refused`, (await request(`${local}/api/theme`, { method: "PUT", body: bad })).status === 400);
+  }
+  check("appearance: a refused theme changes nothing", (await request(`${local}/api/theme`)).json?.light?.accent === "#3c7a36");
+
   // Start-up settings: the Settings screen reads and rewrites config.env in the data folder.
   const cfgFile = path.join(DATA, "config.env");
   fs.writeFileSync(cfgFile, "# my notes\nDMBOARD_ACME_DOMAIN=board.example.org\nDMBOARD_ACME_DNS_TOKEN=secret-token\nDMBOARD_PORT=8420   # the usual\n");
@@ -196,6 +211,9 @@ async function main() {
       const r = await request(`${lanHttps}${p}`);
       check(`without the code ${p.split("?")[0]} is closed`, r.status === 401, `HTTP ${r.status}`);
     }
+    check("without the code the theme cannot be read or changed", (await request(`${lanHttps}/api/theme`)).status === 401 && (await request(`${lanHttps}/api/theme`, { method: "PUT", body: { mode: "dark", dark: {}, light: {}, image: { id: null, dim: 60, blur: 0, panels: 85 } } })).status === 401);
+    const openCss = await request(`${lanHttps}/api/theme.css`);
+    check("its colours are served for the code prompt", openCss.status === 200 && /^text\/css/.test(openCss.headers["content-type"] ?? "") && openCss.buf.toString().includes("--primary:"));
     check("uploads without the code are refused", (await request(`${lanHttps}/api/assets?kind=audio&name=x`, { method: "POST", headers: { "Content-Type": "audio/wav" }, body: clip })).status === 401);
     check("a wrong code is refused", (await request(`${lanHttps}/api/access/login`, { method: "POST", body: { code: "AAAA-AAAA" } })).status === 401);
     const login = await request(`${lanHttps}/api/access/login`, { method: "POST", body: { code: code.toLowerCase().replace("-", " ") } });
@@ -235,6 +253,7 @@ async function main() {
       const r = await request(`${lanHttps}${p}`, { cookie: pc });
       check(`a player is kept out of ${p.split("?")[0]}`, r.status === 403, `HTTP ${r.status}`);
     }
+    check("a player gets the theme and cannot change it", (await request(`${lanHttps}/api/theme`, { cookie: pc })).json?.mode === "light" && (await request(`${lanHttps}/api/theme`, { method: "PUT", cookie: pc, headers: { Origin: lanHttps }, body: { mode: "dark", dark: {}, light: {}, image: { id: null, dim: 60, blur: 0, panels: 85 } } })).status === 403 && (await request(`${local}/api/theme`)).json?.mode === "light");
     check("a player cannot change the table", (await request(`${lanHttps}/api/player`, { method: "PUT", cookie: pc, headers: { Origin: lanHttps }, body: { fogEnabled: false } })).status === 403);
     const tb = await request(`${lanHttps}/api/table`, { cookie: pc });
     check("a player gets the table and the party", tb.status === 200 && tb.json?.role === "player" && tb.json?.mapId === shown && tb.json?.party?.length === 2 && tb.json?.party?.[0]?.hpCurrent === 12 && tb.json?.fog === undefined);

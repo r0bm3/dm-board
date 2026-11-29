@@ -99,6 +99,14 @@ and open an entry without leaving the board.
 
 ![Compendium search for fire with the Fireball spell open](docs/images/compendium.webp)
 
+**Appearance.** Light or dark, your own colours and a background image. Shown here:
+the Moss colour set over a picture, and the plain light mode.
+
+<p>
+  <img src="docs/images/appearance.webp" alt="Appearance panel with mode, colour set, background image sliders and colour fields, in a green theme over a background image" width="49%">
+  <img src="docs/images/appearance-light.webp" alt="The soundboard in light mode" width="49%">
+</p>
+
 **Start-up settings.** The browser, port, network access and HTTPS options, without
 editing a file.
 
@@ -164,6 +172,18 @@ editing a file.
 - Party list with hit points, armour class and passive scores; damage and healing.
 - Initiative tracker with monsters, turn order and rounds.
 - Import characters from a D&D Beyond campaign and refresh them during play.
+
+**Appearance**
+
+- Dark, light, or whichever the device is set to.
+- Four colours per mode: highlight, background, panels and text. Pick them with the
+  colour picker or type a hex value; borders, the sidebar and secondary text are
+  worked out from those four. Six colour sets to start from.
+- A background image of your own behind the DM's screens, with dim, blur and panel
+  opacity sliders.
+- One look for the whole board, stored on the server under **Settings > Appearance**.
+  The player page and the table display keep the dark colours, because the map sits
+  on black.
 
 **Compendium search**
 
@@ -731,7 +751,7 @@ client/                React front end (Vite, Tailwind, shadcn/ui, wouter hash r
   src/pages/           Maps, Party, PlayerView, Settings and the simple page wrappers
   src/components/      Sounds, Timers, Dice, Initiative, Compendium, MapStage, Shell,
                        AccessGate (the access-code prompt), ConfigPanel (start-up
-                       settings)
+                       settings), ThemePanel (appearance)
   src/lib/             audio engine, dice parser, event tables, scenes, sound pack index
   src/data/            folk-horror.json: the sound pack with per-file credits
   public/packs/        the bundled audio files
@@ -741,6 +761,7 @@ server/                Express server
                        data folder, signals, file locks, network addresses, quit token
   network.ts           same-machine and separate-machine modes: binding, HTTP and
                        HTTPS on one port, certificate, access code, sessions
+  theme.ts             appearance: stores the theme and serves it as CSS
   config.ts            start-up settings: reads, checks and rewrites config.env
   routes.ts            REST API (assets, events, party, scenes, storage)
   table.ts             the shared table: map, fog, tokens, shared audio, pings, and
@@ -749,6 +770,7 @@ server/                Express server
   ddb.ts               D&D Beyond session, campaigns and characters
   compendium.ts        D&D Beyond compendium sync and full-text search
 shared/schema.ts       database tables and shared types
+shared/theme.ts        the theme: its fields, the colour sets, and the CSS made from them
 script/                packaging and tests (see below)
   desktop/launcher.cjs     launcher for Windows and Linux
   macos/launch.sh          launcher for macOS
@@ -846,6 +868,9 @@ the package** (`script/desktop/server-check.mjs`)
   and signed-in devices are still there afterwards. A new code signs devices out.
 - Configuration: `HOST=0.0.0.0`, `DMBOARD_ACCESS=strict` and `DMBOARD_TLS=off` behave
   as documented.
+- Appearance: a saved theme comes back as CSS, the background image is stored, values
+  that are not a hex colour or are out of range are refused, a device without the
+  code cannot read or change the theme, and a player's device cannot change it.
 - Start-up settings: values are read from `config.env`, bad values are refused field
   by field, a save keeps comments and unknown lines, defaults are removed from the
   file, and another device or a server that is not the installed app cannot edit.
@@ -890,6 +915,11 @@ modes, and a damaged install.
   which is what the Dock sends; on Windows it sends the icon's window a close message.
   Nobody clicked the Dock icon or the notification-area menu, and neither has been
   looked at on a real desktop.
+- **How a theme looks.** The appearance panel was run in Firefox and Chromium on Linux
+  (modes, colour sets, a typed colour, the image, save and reload), and a few screens
+  were looked at in light mode and over an image. Not every screen was inspected in
+  every combination, and colours you choose yourself can be hard to read; the panel
+  only warns when the text is close to the background.
 - **The start-up settings screen in the packages.** It was run in Firefox and Chromium
   on Linux against a server in packaged mode, not inside each installed package.
 - **Windows 10 and 11.** The Windows job runs on Windows Server 2025, which shares

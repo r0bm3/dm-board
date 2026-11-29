@@ -156,9 +156,9 @@ export function roleOf(req: Request): Role | null {
 export const isAuthorized = (req: Request) => roleOf(req) !== null;
 
 // /api/quit decides for itself: a local browser or the launcher's token.
-const PUBLIC_API = new Set(["/api/health", "/api/quit", "/api/access", "/api/access/login", "/api/access/logout"]);
+const PUBLIC_API = new Set(["/api/health", "/api/quit", "/api/access", "/api/access/login", "/api/access/logout", "/api/theme.css"]);
 // All a player's device may ask for: the shared table, artwork and the files the table uses.
-const PLAYER_API = /^\/api\/(table(\/(fog|stream|claim|ping|tokens\/[\w-]+))?|img|assets\/\d+\/file)$/;
+const PLAYER_API = /^\/api\/(table(\/(fog|stream|claim|ping|tokens\/[\w-]+))?|img|theme|assets\/\d+\/file)$/;
 
 export function installAccessControl(app: Express) {
   app.use((req: Request, res: Response, next: NextFunction) => {

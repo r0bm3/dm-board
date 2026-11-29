@@ -39,8 +39,9 @@ Add-Type -Namespace DMBoard -Name Win -MemberDefinition @"
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string cls, string title);
 [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr w, uint msg, IntPtr wp, IntPtr lp);
 "@
+# The title is given: PowerShell would pass $null as an empty string, which matches no window.
 function QuitFromIcon {
-  $w = [DMBoard.Win]::FindWindowW("DMBoardTray", $null)
+  $w = [DMBoard.Win]::FindWindowW("DMBoardTray", "DM Board")
   if ($w -eq [IntPtr]::Zero) { return $false }
   [DMBoard.Win]::PostMessageW($w, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
 }
@@ -73,7 +74,8 @@ Check "dashboard page served" { (Invoke-WebRequest -Uri "http://127.0.0.1:8420/"
 Check "database answers (search)" { (Invoke-WebRequest -Uri "http://127.0.0.1:8420/api/compendium/suggest?q=gob" -UseBasicParsing).StatusCode -eq 200 }
 Check "a bundled sound is served" { (Invoke-WebRequest -Uri "http://127.0.0.1:8420/packs/folk-horror/bell.mp3" -UseBasicParsing).StatusCode -eq 200 }
 Check "foreign Host header refused" { (curl.exe -s -o NUL -w "%{http_code}" -H "Host: evil.example" http://127.0.0.1:8420/api/health) -eq "403" }
-Check "exactly one server process, running the bundled Node.js" { (Servers) -eq 1 -and @(Get-Process node | Where-Object { $_.Path -eq (Join-Path $dir "runtime\node.exe") }).Count -eq 1 }
+# Two copies of the bundled Node.js: the server, and the launcher that waits for it behind the icon.
+Check "exactly one server process, running the bundled Node.js" { (Servers) -eq 1 -and @(Get-Process node | Where-Object { $_.Path -eq (Join-Path $dir "runtime\node.exe") }).Count -eq 2 }
 Check "no console window left open" { @(Get-Process node -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }).Count -eq 0 }
 Get-Content $log | Select-String "\[launcher\]" | ForEach-Object { Write-Host "    $_" }
 Check "launcher opened a browser" { [bool](Select-String -Path $log -Pattern "\[launcher\] opened http://127.0.0.1:8420/" -Quiet) }
@@ -91,7 +93,7 @@ Check "server stopped and the icon gone" { (Servers) -eq 0 -and -not (Health) -a
 
 Write-Host "quit from the icon in the notification area"
 Check "starts again" { Launch }
-Check "the icon's window is there" { [DMBoard.Win]::FindWindowW("DMBoardTray", $null) -ne [IntPtr]::Zero }
+Check "the icon's window is there" { [DMBoard.Win]::FindWindowW("DMBoardTray", "DM Board") -ne [IntPtr]::Zero }
 Check "quit is accepted" { QuitFromIcon }
 Check "the program ends" { TrayGone }
 Check "and the server with it" { (Servers) -eq 0 -and -not (Health) }

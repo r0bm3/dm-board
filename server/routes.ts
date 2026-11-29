@@ -13,6 +13,7 @@ import * as comp from "./compendium";
 import { PACKAGED, APP_VERSION, UPLOAD_DIR, runtimeInfo, sendFileOptions, removeFile, shutdown, isLocalToken } from "./platform";
 import { isAuthorized, isLocalClient, roleOf, POLICY } from "./network";
 import { registerConfig } from "./config";
+import { registerTheme } from "./theme";
 import { registerTable, tableChanged, tableMapId, tableAssetDeleted } from "./table";
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -71,15 +72,15 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.post("/api/assets", express.raw({ type: () => true, limit: "300mb" }), (req: Request, res) => {
     const kind = String(req.query.kind ?? "");
-    if (!["map", "audio"].includes(kind)) return res.status(400).json({ message: "kind must be map or audio" });
+    if (!["map", "audio", "background"].includes(kind)) return res.status(400).json({ message: "kind must be map, audio or background" });
     const body = req.body as Buffer;
     if (!body || !body.length) return res.status(400).json({ message: "Empty file" });
     const mime = String(req.headers["content-type"] ?? "application/octet-stream");
-    if (kind === "map" && !mime.startsWith("image/")) return res.status(400).json({ message: "Maps must be image files" });
+    if (kind !== "audio" && !mime.startsWith("image/")) return res.status(400).json({ message: kind === "map" ? "Maps must be image files" : "The background must be an image file" });
     if (kind === "audio" && !mime.startsWith("audio/") && !mime.startsWith("video/")) return res.status(400).json({ message: "Audio must be an audio file" });
     // Maps are stored in SQLite as raw BLOBs (the browser converts them to WebP first); audio streams from disk.
     let filename: string | null = null, data: Buffer | null = null;
-    if (kind === "map") data = body;
+    if (kind !== "audio") data = body;
     else { filename = crypto.randomUUID(); fs.writeFileSync(path.join(UPLOAD_DIR, filename), body); }
     const created = storage.createAsset({
       kind, mime, filename, data,
@@ -344,6 +345,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
   app.delete("/api/scenes", (_req, res) => { storage.deleteSetting("scenes"); res.json(null); });
   registerTable(app);
+  registerTheme(app);
 
   return httpServer;
 }

@@ -89,7 +89,7 @@ export default function PlayerView() {
   const btn = "grid h-10 w-10 place-items-center rounded-full border border-white/15 bg-black/70 text-foreground backdrop-blur hover:bg-black/90";
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-black text-foreground" data-testid="player-view">
+    <div className="always-dark fixed inset-0 overflow-hidden bg-black text-foreground" data-testid="player-view">
       {st?.mapId ? (
         <MapStage key={st.mapId} ref={stage} mapId={st.mapId} fog={fogUrl(st)} fogEnabled={st.fogEnabled} fogOpacity={1} grid={st.grid} interactive={!tv} dark
           tokens={stageTokens(st, { mine: me?.id, canMove: (t) => !tv && st.playersMove && t.kind === "pc" && t.memberId === me?.id })}

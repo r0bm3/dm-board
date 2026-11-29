@@ -15,6 +15,7 @@ import MapsPage from "@/pages/Maps";
 import PartyPage from "@/pages/Party";
 import SettingsPage from "@/pages/Settings";
 import PlayerView from "@/pages/PlayerView";
+import { ThemeHost } from "@/lib/theme";
 
 function DmApp() {
   return (
@@ -56,6 +57,7 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
+        <ThemeHost />
         <Toaster />
         <AccessGate>
           <Routes />

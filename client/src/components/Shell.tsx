@@ -52,7 +52,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [loc] = useLocation();
   const title = NAV.find((n) => n.href === loc)?.label ?? "DM Board";
   return (
-    <div className="flex h-dvh overflow-hidden bg-background text-foreground">
+    <div className="app-shell flex h-dvh overflow-hidden bg-background text-foreground">
       <aside className="hidden w-56 shrink-0 flex-col border-r border-border bg-sidebar md:flex">
         <div className="flex h-14 items-center gap-2 px-4"><Logo /><span className="font-display text-lg font-semibold">DM Board</span></div>
         <nav className="flex flex-1 flex-col gap-0.5 p-2">

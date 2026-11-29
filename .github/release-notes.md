@@ -39,6 +39,9 @@ for the full guide.
   the Dock while it runs; quit it there or with Cmd-Q. Windows: an icon in the
   notification area with Open Dashboard and Quit DM Board. Linux: the menu entry has
   Open Dashboard and Quit DM Board actions; there is no tray icon.
+- **Appearance.** Settings > Appearance: dark, light or the device's own setting, your
+  own highlight, background, panel and text colours for each mode, six colour sets to
+  start from, and a background image with dim, blur and panel opacity.
 - **Start-up settings screen.** Settings > Start-up settings edits `config.env` with
   drop-down menus, check boxes and text fields. Changes apply at the next start and
   can only be made on the machine that runs DM Board.

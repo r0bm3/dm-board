@@ -7,6 +7,7 @@ import { fmtBytes } from "@/lib/image";
 import { detectOS, OUTPUT_HELP } from "@/lib/platform";
 import { Panel } from "@/components/Panel";
 import { ConfigPanel } from "@/components/ConfigPanel";
+import { ThemePanel } from "@/components/ThemePanel";
 import { SoundCredits } from "@/components/Sounds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -328,6 +329,7 @@ export default function SettingsPage() {
   const { data: h } = useQuery<Health>({ queryKey: ["/api/health"], retry: false });
   return (
     <div className="grid gap-4 xl:grid-cols-2">
+      <ThemePanel />
       <DdbLink />
       <CompendiumSync />
       <AudioHelp />

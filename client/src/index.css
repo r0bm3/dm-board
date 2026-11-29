@@ -320,15 +320,15 @@
 .tabular { font-variant-numeric: tabular-nums; }
 body {
   background-image:
-    radial-gradient(1200px 600px at 85% -10%, hsl(28 70% 40% / 0.08), transparent 60%),
+    radial-gradient(1200px 600px at 85% -10%, hsl(var(--primary) / 0.07), transparent 60%),
     radial-gradient(900px 500px at -10% 110%, hsl(0 60% 35% / 0.06), transparent 60%);
   background-attachment: fixed;
 }
 @keyframes dieroll { 0% { transform: rotate(-25deg) scale(.7); opacity: .2 } 60% { transform: rotate(8deg) scale(1.08); opacity: 1 } 100% { transform: rotate(0) scale(1) } }
 .animate-dieroll { animation: dieroll .45s cubic-bezier(.2,.8,.2,1) both; }
-@keyframes ember-pulse { 0%,100% { box-shadow: 0 0 0 0 hsl(28 88% 55% / .0) } 50% { box-shadow: 0 0 0 6px hsl(28 88% 55% / .18) } }
+@keyframes ember-pulse { 0%,100% { box-shadow: 0 0 0 0 hsl(var(--primary) / 0) } 50% { box-shadow: 0 0 0 6px hsl(var(--primary) / .18) } }
 .animate-ember { animation: ember-pulse 1.6s ease-in-out infinite; }
 @keyframes slide-in { from { transform: translateY(-8px); opacity: 0 } to { transform: none; opacity: 1 } }
 .animate-slidein { animation: slide-in .3s cubic-bezier(.2,.8,.2,1) both; }
 @media (prefers-reduced-motion: reduce) { .animate-dieroll, .animate-ember, .animate-slidein { animation: none } }
-.map-checker { background-color: hsl(30 10% 8%); background-image: linear-gradient(45deg, hsl(30 10% 10%) 25%, transparent 25%), linear-gradient(-45deg, hsl(30 10% 10%) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, hsl(30 10% 10%) 75%), linear-gradient(-45deg, transparent 75%, hsl(30 10% 10%) 75%); background-size: 24px 24px; background-position: 0 0, 0 12px, 12px -12px, -12px 0; }
+.map-checker { background-color: hsl(var(--background)); background-image: linear-gradient(45deg, hsl(var(--muted)) 25%, transparent 25%), linear-gradient(-45deg, hsl(var(--muted)) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, hsl(var(--muted)) 75%), linear-gradient(-45deg, transparent 75%, hsl(var(--muted)) 75%); background-size: 24px 24px; background-position: 0 0, 0 12px, 12px -12px, -12px 0; }
