@@ -9,7 +9,7 @@
 
 type Listener = () => void;
 
-export interface PlayingSound { key: string; name: string; loop: boolean; stop: () => void; startedAt: number }
+export interface PlayingSound { key: string; name: string; loop: boolean; vol: number; stop: (now?: boolean) => void; startedAt: number }
 
 class AudioEngine {
   ctx: AudioContext | null = null;
@@ -107,17 +107,24 @@ class AudioEngine {
     return b;
   }
 
-  register(key: string, name: string, loop: boolean, stop: () => void) {
+  register(key: string, name: string, loop: boolean, stop: (now?: boolean) => void, vol = 1) {
     this.playing.get(key)?.stop();
-    const entry: PlayingSound = { key, name, loop, startedAt: Date.now(), stop: () => { stop(); if (this.playing.get(key) === entry) { this.playing.delete(key); this.emit(); } } };
+    const entry: PlayingSound = { key, name, loop, vol, startedAt: Date.now(), stop: (now) => { stop(now); if (this.playing.get(key) === entry) { this.playing.delete(key); this.emit(); } } };
     this.playing.set(key, entry);
     this.emit();
     return entry;
   }
 
   isPlaying(key: string) { return this.playing.has(key); }
-  stop(key: string) { this.playing.get(key)?.stop(); }
-  stopAll() { Array.from(this.playing.values()).forEach((p) => p.stop()); }
+  /** Stop a sound; `now` cuts it off instead of fading it out */
+  stop(key: string, now = false) { this.playing.get(key)?.stop(now); }
+  stopAll() { Array.from(this.playing.values()).forEach((p) => p.stop(true)); }
+  /** A button was pressed: pressing a playing sound cuts it off, and starting a loop ends every other loop */
+  press(key: string, loop: boolean, start: () => void) {
+    if (this.playing.has(key)) { this.stop(key, true); return; }
+    if (loop) Array.from(this.playing.values()).forEach((p) => { if (p.loop) p.stop(); });
+    start();
+  }
 
   /** Smoothly ramp an element towards (_vol * master * k) */
   private ramp(el: HTMLAudioElement, from: number, to: number, ms: number, done?: () => void) {
@@ -146,11 +153,11 @@ class AudioEngine {
     this.fileEls.add(el);
     if (this.sinkId) this.applySink(el);
     const fadeOut = opts.fadeOut ?? (loop ? 900 : 0);
-    const cleanup = () => {
-      const kill = () => { el.pause(); el.src = ""; this.fileEls.delete(el); };
-      if (fadeOut && !el.paused) this.ramp(el, (el as any)._fade ?? 1, 0, fadeOut, kill); else kill();
+    const cleanup = (now?: boolean) => {
+      const kill = () => { el.pause(); el.removeAttribute("src"); el.load(); this.fileEls.delete(el); };
+      if (!now && fadeOut && !el.paused) this.ramp(el, (el as any)._fade ?? 1, 0, fadeOut, kill); else kill();
     };
-    const entry = this.register(key, name, loop, cleanup);
+    const entry = this.register(key, name, loop, cleanup, vol);
     el.addEventListener("ended", () => entry.stop());
     el.play().then(() => { if (opts.fadeIn) this.ramp(el, 0, 1, opts.fadeIn); }).catch((e) => { console.warn(e); entry.stop(); });
     return el;
@@ -158,6 +165,8 @@ class AudioEngine {
 
   /** Change the volume of something already playing (by key) */
   setVolume(key: string, vol: number) {
+    const p = this.playing.get(key);
+    if (p && p.vol !== vol) { p.vol = vol; this.emit(); }
     this.fileEls.forEach((el) => { if ((el as any)._key === key) { (el as any)._vol = vol; el.volume = Math.min(1, vol * this.masterVolume * ((el as any)._fade ?? 1)); } });
   }
 
@@ -167,11 +176,12 @@ class AudioEngine {
     g.gain.value = vol;
     g.connect(this.master!);
     const h = gen(ctx, g);
-    const stop = () => {
-      g.gain.setTargetAtTime(0, ctx.currentTime, 0.15);
-      setTimeout(() => { try { h.stop(); } catch {} g.disconnect(); }, 600);
+    const stop = (now?: boolean) => {
+      g.gain.cancelScheduledValues(ctx.currentTime);
+      g.gain.setTargetAtTime(0, ctx.currentTime, now ? 0.004 : 0.15);
+      setTimeout(() => { try { h.stop(); } catch {} g.disconnect(); }, now ? 30 : 600);
     };
-    const entry = this.register(key, name, loop, stop);
+    const entry = this.register(key, name, loop, stop, vol);
     if (!loop && h.duration) setTimeout(() => entry.stop(), h.duration * 1000 + 50);
     return entry;
   }

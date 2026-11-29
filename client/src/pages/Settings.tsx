@@ -147,7 +147,7 @@ function DesktopApp() {
 
 interface NetworkInfo {
   lan: boolean; lanFixedByConfig: boolean; canToggle: boolean; port: number; policy: "open" | "code" | "strict"; hostname: string;
-  localUrl: string; urls: string[]; plainUrls: string[]; code: string | null; joinUrls: string[]; playerUrls: string[];
+  localUrl: string; urls: string[]; plainUrls: string[]; code: string | null; joinUrls: string[]; playerCode: string | null; playerUrls: string[]; screenUrls: string[];
   tls: { selfSigned: boolean; fingerprint: string; expires: string; names: string[] } | null; devices: number;
   client: { local: boolean; address: string; secure: boolean };
   namedCertificate: string | null;
@@ -270,7 +270,7 @@ function NetworkPanel() {
   const done = (r: Response) => r.json().then((j) => queryClient.setQueryData(["/api/network"], j));
   const fail = async (e: unknown) => toast({ title: "Other devices", description: await errMessage(e), variant: "destructive" });
   const toggle = useMutation({ mutationFn: (lan: boolean) => apiRequest("PUT", "/api/network", { lan }), onSuccess: done, onError: fail });
-  const renew = useMutation({ mutationFn: () => apiRequest("POST", "/api/network/code"), onSuccess: (r) => { done(r); toast({ title: "New access code", description: "Every other device has been signed out." }); }, onError: fail });
+  const renew = useMutation({ mutationFn: () => apiRequest("POST", "/api/network/code"), onSuccess: (r) => { done(r); toast({ title: "New codes", description: "Every other device has been signed out." }); }, onError: fail });
   if (!n) return null;
   const fw = FIREWALL[h?.os ?? ""]?.replace("PORT", String(n.port));
   return (
@@ -294,13 +294,15 @@ function NetworkPanel() {
             {n.urls.map((u, i) => <CopyRow key={u} label={i === 0 ? "Address" : ""} value={u} testId={`text-lan-url-${i}`} />)}
             {n.code && <CopyRow label="Access code" value={n.code} testId="text-access-code" />}
             <CopyRow label={n.code ? "Link with code" : "Dashboard"} value={n.joinUrls[0]} testId="text-join-url" />
-            <CopyRow label="Player screen" value={n.playerUrls[0]} testId="text-player-url" />
+            {n.playerCode && <CopyRow label="Player code" value={n.playerCode} testId="text-player-code" />}
+            <CopyRow label="Player link" value={n.playerUrls[0]} testId="text-player-url" />
+            <CopyRow label="Table display" value={n.screenUrls[0]} testId="text-screen-url" />
           </div>
         )}
         {n.lan && (
           <ul className="list-disc space-y-1 pl-4">
             {n.code
-              ? <li>Each device is asked for the access code once. The links above carry the code, which is handy for a TV; treat them like a password. {n.devices > 0 ? `${n.devices} device${n.devices === 1 ? " is" : "s are"} signed in.` : "No other device is signed in yet."}</li>
+              ? <li>Each device is asked for a code once. The access code opens the whole board; the player code and player link open only the player page (the map, their character and the party). Give players the player link, and keep the access code and the other links to yourself. {n.devices > 0 ? `${n.devices} device${n.devices === 1 ? " is" : "s are"} signed in.` : "No other device is signed in yet."}</li>
               : <li className="text-foreground">No access code is required (DMBOARD_ACCESS=open): anyone who can reach the address can use the board.</li>}
             {n.policy === "strict" && <li>Strict access is on: browsers on this computer need the code as well.</li>}
             {n.namedCertificate && <li className="text-foreground">https://{n.namedCertificate}:{n.port}/ has a trusted certificate and opens without a warning.</li>}

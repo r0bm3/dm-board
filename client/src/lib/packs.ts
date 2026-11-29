@@ -30,7 +30,7 @@ export function resolve(ref: string, files: AssetMeta[]): SoundRef | null {
   return null;
 }
 
-/** Start a ref (always starts; for loops use toggle) */
+/** Start a ref (always starts; buttons use toggleRef) */
 export function startRef(ref: string, files: AssetMeta[], vol = 1, fadeIn = 0) {
   const t = ref.slice(0, 1), id = ref.slice(2);
   if (t === "b") { if (!audio.isPlaying(ref)) playBuiltin(id, vol); return; }
@@ -39,6 +39,5 @@ export function startRef(ref: string, files: AssetMeta[], vol = 1, fadeIn = 0) {
 }
 export function toggleRef(ref: string, files: AssetMeta[], vol = 1, fadeIn = 0) {
   const s = resolve(ref, files);
-  if (s?.loop && audio.isPlaying(ref)) { audio.stop(ref); return; }
-  startRef(ref, files, vol, fadeIn);
+  audio.press(ref, !!s?.loop, () => startRef(ref, files, vol, fadeIn));
 }

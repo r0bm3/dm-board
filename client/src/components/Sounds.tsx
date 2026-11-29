@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { httpsUrl } from "@/components/AccessGate";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { audio, BUILTIN_SOUNDS, playBuiltin } from "@/lib/audio";
+import { audio, BUILTIN_SOUNDS } from "@/lib/audio";
 import { fileUrl, uploadAsset, errMessage } from "@/lib/api";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useStore } from "@/state/store";
@@ -117,8 +117,7 @@ export function AudioUploads({ compact }: { compact?: boolean }) {
 
   const playFile = (a: AssetMeta) => {
     const key = `f:${a.id}`;
-    if (audio.isPlaying(key)) { audio.stop(key); return; }
-    audio.playFile(key, a.name, fileUrl(a.id), !!a.loop);
+    audio.press(key, !!a.loop, () => audio.playFile(key, a.name, fileUrl(a.id), !!a.loop));
   };
   const onFiles = async (list: FileList | null) => {
     if (!list?.length) return;
@@ -139,7 +138,7 @@ export function AudioUploads({ compact }: { compact?: boolean }) {
     <div className="flex flex-col gap-4">
       {compact ? (
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-          {builtins.map((s) => <Pad key={s.id} id={s.id} name={s.name} loop={s.loop} active={playing.includes(`b:${s.id}`)} onClick={() => playBuiltin(s.id)} testId={`pad-${s.id}`} />)}
+          {builtins.map((s) => <Pad key={s.id} id={s.id} name={s.name} loop={s.loop} active={playing.includes(`b:${s.id}`)} onClick={() => toggleRef(`b:${s.id}`, [])} testId={`pad-${s.id}`} />)}
           {files.slice(0, 4).map((a) => <Pad key={a.id} id={`f${a.id}`} name={a.name} loop={!!a.loop} active={playing.includes(`f:${a.id}`)} onClick={() => playFile(a)} testId={`pad-file-${a.id}`} />)}
         </div>
       ) : (
@@ -183,8 +182,8 @@ export function NowPlaying() {
 
 // ---------- Scene-based soundboard ----------
 const KIND_META = {
-  Music: { title: "Music", hint: "One track at a time · crossfades", icon: Music2 },
-  Ambience: { title: "Ambience", hint: "Layer as many loops as you like", icon: Waves },
+  Music: { title: "Music", hint: "One loop at a time · press again to stop", icon: Music2 },
+  Ambience: { title: "Ambience", hint: "Replaces the loop that is playing", icon: Waves },
   Trigger: { title: "Triggers", hint: "One-shots · keys 1–9", icon: Zap },
 } as const;
 const FIELD: Record<SoundRef["kind"], "music" | "ambience" | "triggers"> = { Music: "music", Ambience: "ambience", Trigger: "triggers" };
@@ -272,12 +271,6 @@ export function SceneBoard({ compact }: { compact?: boolean }) {
   const vol = (ref: string) => scene?.vol?.[ref] ?? 1;
 
   const stopKind = (refs: string[], except?: string) => playing.forEach((k) => { if (k !== except && refs.includes(k)) audio.stop(k); });
-  const musicRefs = () => all.filter((s) => s.kind === "Music").map((s) => s.ref).concat(scene?.music ?? []);
-  const playMusic = (ref: string) => {
-    if (audio.isPlaying(ref)) { audio.stop(ref); return; }
-    stopKind(musicRefs(), ref);
-    startRef(ref, files, vol(ref), 1500);
-  };
   const startScene = (sc: Scene) => {
     // fade out every loop that isn't part of the new scene's autoplay, then start the scene's beds
     playing.forEach((k) => { const r = resolve(k, files); if (r?.loop && !sc.autoplay.includes(k)) audio.stop(k); });
@@ -320,7 +313,7 @@ export function SceneBoard({ compact }: { compact?: boolean }) {
           {refs.map((ref, i) => {
             const s = resolve(ref, files); if (!s) return null;
             return <ScenePad key={ref} s={s} vol={vol(ref)} editing={editing} active={playing.includes(ref)} hotkey={kind === "Trigger" && i < 9 ? String(i + 1) : undefined}
-              onClick={() => (kind === "Music" ? playMusic(ref) : toggleRef(ref, files, vol(ref), s.loop ? 1200 : 0))}
+              onClick={() => toggleRef(ref, files, vol(ref), kind === "Music" ? 1500 : s.loop ? 1200 : 0)}
               onRemove={() => patchScene({ [field]: refs.filter((r) => r !== ref), autoplay: scene.autoplay.filter((r) => r !== ref) } as Partial<Scene>)}
               onMove={(d) => move(ref, d)}
               onVol={(v) => { patchScene({ vol: { ...(scene.vol ?? {}), [ref]: v } }); audio.setVolume(ref, v); }} />;
@@ -458,7 +451,7 @@ export function SoundLibrary() {
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-6">
             {all.filter((s) => `${s.source} · ${s.group}` === g).map((s) => (
               <Pad key={s.ref} id={s.ref} name={s.name} loop={s.loop} active={playing.includes(s.ref)} testId={`lib-${s.ref}`}
-                onClick={() => (s.kind === "Music" ? (audio.isPlaying(s.ref) ? audio.stop(s.ref) : (playing.forEach((k) => resolve(k, files)?.kind === "Music" && audio.stop(k)), startRef(s.ref, files, 1, 1500))) : toggleRef(s.ref, files))} />
+                onClick={() => toggleRef(s.ref, files, 1, s.kind === "Music" ? 1500 : 0)} />
             ))}
           </div>
         </div>

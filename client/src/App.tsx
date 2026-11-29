@@ -8,7 +8,8 @@ import NotFound from "@/pages/not-found";
 import { StoreProvider } from "@/state/store";
 import { Shell } from "@/components/Shell";
 import { EntrySheetHost } from "@/components/Compendium";
-import { AccessGate } from "@/components/AccessGate";
+import { AccessGate, type Access } from "@/components/AccessGate";
+import { useQuery } from "@tanstack/react-query";
 import { Dashboard, DicePage, TimersPage, SoundsPage, CompendiumPage } from "@/pages/Simple";
 import MapsPage from "@/pages/Maps";
 import PartyPage from "@/pages/Party";
@@ -34,20 +35,30 @@ function DmApp() {
   );
 }
 
+/** A device signed in with the player code gets the player page and nothing else. */
+function Routes() {
+  const { data: access } = useQuery<Access>({ queryKey: ["/api/access"], retry: false, staleTime: 0 });
+  if (access?.role === "player") return <Router hook={useHashLocation}><PlayerView /></Router>;
+  return (
+    <StoreProvider>
+      <Router hook={useHashLocation}>
+        <Switch>
+          <Route path="/player" component={PlayerView} />
+          <Route path="/player/:who" component={PlayerView} />
+          <Route component={DmApp} />
+        </Switch>
+      </Router>
+    </StoreProvider>
+  );
+}
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <Toaster />
         <AccessGate>
-          <StoreProvider>
-            <Router hook={useHashLocation}>
-              <Switch>
-                <Route path="/player" component={PlayerView} />
-                <Route component={DmApp} />
-              </Switch>
-            </Router>
-          </StoreProvider>
+          <Routes />
         </AccessGate>
       </TooltipProvider>
     </QueryClientProvider>

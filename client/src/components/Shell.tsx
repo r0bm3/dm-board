@@ -5,6 +5,11 @@ import { GlobalSearch } from "@/components/Compendium";
 import { SessionClock } from "@/components/Timers";
 import { NowPlaying, OutputPicker } from "@/components/Sounds";
 import { openPlayerScreen } from "@/pages/Maps";
+import { useEffect } from "react";
+import { useStore } from "@/state/store";
+import { useTable } from "@/lib/table";
+import { audio } from "@/lib/audio";
+import { apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 
 export const NAV = [
@@ -28,7 +33,22 @@ function Logo() {
   );
 }
 
+/** While the DM shares audio, tell the table what the soundboard is playing. */
+function useAudioShare() {
+  const share = useTable()?.shareAudio;
+  const { playing } = useStore();
+  useEffect(() => {
+    if (!share) return;
+    const t = setTimeout(() => {
+      const list = Array.from(audio.playing.values()).map((p) => ({ key: p.key, loop: p.loop, vol: p.vol, startedAt: p.startedAt }));
+      apiRequest("PUT", "/api/player", { audio: list }).catch(() => {});
+    }, 150);
+    return () => clearTimeout(t);
+  }, [playing, share]);
+}
+
 export function Shell({ children }: { children: ReactNode }) {
+  useAudioShare();
   const [loc] = useLocation();
   const title = NAV.find((n) => n.href === loc)?.label ?? "DM Board";
   return (
@@ -44,7 +64,7 @@ export function Shell({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <div className="p-2">
-          <button onClick={openPlayerScreen} className="flex w-full items-center gap-2.5 rounded-md border border-border px-3 py-2 text-sm text-muted-foreground hover-elevate" data-testid="nav-player-screen"><Tv className="h-4 w-4" />Open player screen</button>
+          <button onClick={openPlayerScreen} className="flex w-full items-center gap-2.5 rounded-md border border-border px-3 py-2 text-sm text-muted-foreground hover-elevate" data-testid="nav-player-screen"><Tv className="h-4 w-4" />Open table display</button>
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">

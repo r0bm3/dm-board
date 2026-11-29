@@ -7,21 +7,17 @@ import crypto from "node:crypto";
 import { z } from "zod";
 import { storage, compendiumLite, compendiumDb, imageCache, storageStats, vacuum } from "./storage";
 import { insertCustomEventSchema } from "@shared/schema";
-import type { DdbStatus, PlayerViewState, CharacterSummary, CompendiumSyncStatus } from "@shared/schema";
+import type { DdbStatus, CharacterSummary, CompendiumSyncStatus } from "@shared/schema";
 import * as ddb from "./ddb";
 import * as comp from "./compendium";
 import { PACKAGED, APP_VERSION, UPLOAD_DIR, runtimeInfo, sendFileOptions, removeFile, shutdown, isLocalToken } from "./platform";
-import { isAuthorized, isLocalClient, POLICY } from "./network";
+import { isAuthorized, isLocalClient, roleOf, POLICY } from "./network";
+import { registerTable, tableChanged, tableMapId, tableAssetDeleted } from "./table";
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 interface DdbLink { cookie: string; username: string | null; campaignId: number | null; campaignName: string | null; linkedAt: string; lastError?: string | null }
 
-const defaultPlayer: PlayerViewState = {
-  mapId: null, fog: null, fogEnabled: false,
-  grid: { show: false, size: 50, color: "rgba(255,255,255,0.25)" },
-  banner: null, updatedAt: Date.now(),
-};
 
 function ddbStatus(): DdbStatus {
   const l = storage.getSetting<DdbLink>("ddb_link");
@@ -101,13 +97,15 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.delete("/api/assets/:id", (req, res) => {
     const a = storage.getAsset(Number(req.params.id));
-    if (a) { if (a.filename) removeFile(path.join(UPLOAD_DIR, a.filename)); storage.deleteAsset(a.id); }
+    if (a) { if (a.filename) removeFile(path.join(UPLOAD_DIR, a.filename)); storage.deleteAsset(a.id); tableAssetDeleted(a.id); }
     res.json({ ok: true });
   });
 
   app.get("/api/assets/:id/file", (req, res) => {
     const a = storage.getAsset(Number(req.params.id));
     if (!a) return res.status(404).end();
+    // A player's device gets audio and the map on the table, not the maps still to come.
+    if (a.kind === "map" && a.id !== tableMapId() && roleOf(req) === "player") return res.status(403).end();
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Cache-Control", "public, max-age=86400");
     res.type(a.mime);
@@ -127,6 +125,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.delete("/api/events/:id", (req, res) => { storage.deleteEvent(Number(req.params.id)); res.json({ ok: true }); });
 
   // ---------- Party ----------
+  // The party is shown on the player pages: tell them when it changes.
+  app.use(["/api/party", "/api/ddb"], (req, res, next) => { if (req.method !== "GET") res.on("finish", tableChanged); next(); });
   app.get("/api/party", (_req, res) => res.json(storage.listParty()));
   app.post("/api/party", (req, res) => {
     const p = z.object({ name: z.string().min(1).max(80), data: z.record(z.string(), z.any()).optional() }).safeParse(req.body);
@@ -331,14 +331,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     res.json(b);
   });
   app.delete("/api/scenes", (_req, res) => { storage.deleteSetting("scenes"); res.json(null); });
-  app.get("/api/player", (_req, res) => res.json({ ...defaultPlayer, ...(storage.getSetting<PlayerViewState>("player") ?? {}) }));
-  app.put("/api/player", (req, res) => {
-    const cur = { ...defaultPlayer, ...(storage.getSetting<PlayerViewState>("player") ?? {}) };
-    const next = { ...cur, ...(req.body ?? {}), updatedAt: Date.now() };
-    storage.setSetting("player", next);
-    res.json(next);
-  });
-  app.get("/api/player/version", (_req, res) => res.json({ updatedAt: storage.getSetting<PlayerViewState>("player")?.updatedAt ?? 0 }));
+  registerTable(app);
 
   return httpServer;
 }

@@ -92,6 +92,23 @@ export interface PlayerViewState {
   grid: { show: boolean; size: number; color: string };
   banner: { text: string; at: number } | null;
   updatedAt: number;
+  tokens: MapToken[];
+  playersMove: boolean; // players may drag their own token
+  shareAudio: boolean; // players hear what the soundboard plays
+  audio: SharedSound[];
+}
+
+/** A token on the shared map. x / y are the centre, in map image pixels. */
+export interface MapToken { id: string; kind: "pc" | "npc"; memberId?: number; name: string; x: number; y: number; color?: string; hidden?: boolean }
+export interface SharedSound { key: string; loop: boolean; vol: number; startedAt: number }
+export interface TableCharacter extends CharacterSummary { id: number }
+/** What a player page gets: the table without the fog image (fetched separately) plus the party. */
+export interface TableState extends Omit<PlayerViewState, "fog"> {
+  fogVersion: number;
+  ping: { x: number; y: number; at: number; by: string } | null;
+  party: TableCharacter[];
+  role: "dm" | "player";
+  you: number | null; // party member this device plays
 }
 
 export interface CompendiumHit {

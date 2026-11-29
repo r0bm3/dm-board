@@ -188,7 +188,61 @@ async function main() {
     check("signed in: another site's POST is still refused", (await request(`${lanHttps}/api/events`, { method: "POST", cookie, headers: { Origin: "https://evil.example" }, body: { tableName: "x", text: "y" } })).status === 403);
     check("a remote browser cannot stop the server", (await request(`${lanHttps}/api/quit`, { method: "POST", cookie })).status === 403);
     const jn = await request(`${lanHttps}/join?code=${code}&to=player`);
-    check("the join link signs a device in and goes to the player screen", jn.status === 302 && jn.headers.location === "/#/player" && /dmboard_session=\S+/.test(String(jn.headers["set-cookie"] ?? "")));
+    check("the join link signs a device in and goes to the table display", jn.status === 302 && jn.headers.location === "/#/player/tv" && /dmboard_session=\S+/.test(String(jn.headers["set-cookie"] ?? "")));
+
+    // ---- players: their own code, their own page, and nothing of the DM's
+    console.log("\nPlayers (their own devices)");
+    const pcode = (await request(`${local}/api/network`)).json?.playerCode;
+    check("players have a code of their own", /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(pcode ?? "") && pcode !== code, pcode);
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+    const mapUp = async (name) => (await request(`${local}/api/assets?kind=map&name=${name}`, { method: "POST", headers: { "Content-Type": "image/png" }, body: png })).json?.id;
+    const shown = await mapUp("Cellar"), secret = await mapUp("Crypt");
+    const aria = (await request(`${local}/api/party`, { method: "POST", body: { name: "Aria", data: { hpMax: 30, hpCurrent: 12, ac: 15 } } })).json?.id;
+    const bram = (await request(`${local}/api/party`, { method: "POST", body: { name: "Bram" } })).json?.id;
+    const setup = await request(`${local}/api/player`, { method: "PUT", body: { mapId: shown, fog: `data:image/png;base64,${png.toString("base64")}`, fogEnabled: true, shareAudio: true, audio: [{ key: `f:${id}`, loop: true, vol: 0.5, startedAt: 1 }],
+      tokens: [{ id: "ta", kind: "pc", memberId: aria, name: "Aria", x: 10, y: 10 }, { id: "tb", kind: "pc", memberId: bram, name: "Bram", x: 20, y: 10 }, { id: "gh", kind: "npc", name: "Ghoul", x: 5, y: 5, hidden: true }] } });
+    check("the DM puts a map, fog and tokens on the table", setup.status === 200 && setup.json?.tokens?.length === 3, `HTTP ${setup.status}`);
+    const plogin = await request(`${lanHttps}/api/access/login`, { method: "POST", body: { code: pcode } });
+    const pc = String(plogin.headers["set-cookie"] ?? "").split(";")[0];
+    check("the player code signs a device in as a player", plogin.status === 200 && plogin.json?.role === "player" && (await request(`${lanHttps}/api/access`, { cookie: pc })).json?.role === "player");
+    for (const p of ["/api/party", "/api/player", "/api/network", "/api/assets?kind=map", "/api/scenes", "/api/ddb/status", "/api/compendium/status"]) {
+      const r = await request(`${lanHttps}${p}`, { cookie: pc });
+      check(`a player is kept out of ${p.split("?")[0]}`, r.status === 403, `HTTP ${r.status}`);
+    }
+    check("a player cannot change the table", (await request(`${lanHttps}/api/player`, { method: "PUT", cookie: pc, headers: { Origin: lanHttps }, body: { fogEnabled: false } })).status === 403);
+    const tb = await request(`${lanHttps}/api/table`, { cookie: pc });
+    check("a player gets the table and the party", tb.status === 200 && tb.json?.role === "player" && tb.json?.mapId === shown && tb.json?.party?.length === 2 && tb.json?.party?.[0]?.hpCurrent === 12 && tb.json?.fog === undefined);
+    check("a hidden marker is not sent to players", tb.json?.tokens?.length === 2 && !tb.json.tokens.some((t) => t.id === "gh") && (await request(`${local}/api/table`)).json?.tokens?.length === 3);
+    check("shared sounds reach players", tb.json?.audio?.[0]?.key === `f:${id}` && (await request(`${lanHttps}/api/assets/${id}/file`, { cookie: pc })).status === 200);
+    const fg = await request(`${lanHttps}/api/table/fog?v=${tb.json?.fogVersion}`, { cookie: pc });
+    check("the fog image is served on its own", fg.status === 200 && fg.buf.equals(png) && /image\/png/.test(String(fg.headers["content-type"])));
+    check("a player can load the map on the table", (await request(`${lanHttps}/api/assets/${shown}/file`, { cookie: pc })).status === 200);
+    check("a player cannot load a map that is not on the table", (await request(`${lanHttps}/api/assets/${secret}/file`, { cookie: pc })).status === 403);
+    const move = (tok, cookie = pc, base = lanHttps) => request(`${base}/api/table/tokens/${tok}`, { method: "POST", cookie, headers: { Origin: base }, body: { x: 111, y: 222 } });
+    check("no token moves before a character is chosen", (await move("ta")).status === 403);
+    check("a player chooses a character", (await request(`${lanHttps}/api/table/claim`, { method: "POST", cookie: pc, headers: { Origin: lanHttps }, body: { memberId: aria } })).json?.you === aria && (await request(`${lanHttps}/api/table`, { cookie: pc })).json?.you === aria);
+    const mv = await move("ta");
+    check("a player moves their own token", mv.status === 200 && mv.json?.x === 111 && (await request(`${local}/api/table`)).json?.tokens?.find((t) => t.id === "ta")?.y === 222, `HTTP ${mv.status}`);
+    check("a player cannot move someone else's token", (await move("tb")).status === 403 && (await move("gh")).status === 403);
+    await request(`${local}/api/player`, { method: "PUT", body: { playersMove: false } });
+    check("the DM can lock the tokens", (await move("ta")).status === 403 && (await move("tb", "", local)).status === 200);
+    await request(`${local}/api/player`, { method: "PUT", body: { playersMove: true } });
+    const events = await new Promise((resolve) => {
+      let text = "";
+      const req = https.get(`${lanHttps}/api/table/stream`, { headers: { Cookie: pc }, rejectUnauthorized: false, agent: false }, (res) => {
+        res.on("data", (c) => { text += c; });
+        setTimeout(() => request(`${lanHttps}/api/table/ping`, { method: "POST", cookie: pc, headers: { Origin: lanHttps }, body: { x: 3, y: 4 } }), 300);
+        setTimeout(() => { req.destroy(); resolve({ type: String(res.headers["content-type"]), n: (text.match(/^data: \d+$/gm) ?? []).length }); }, 1200);
+      });
+      req.on("error", () => resolve({ type: "", n: 0 }));
+    });
+    check("changes are pushed to the player page as they happen", /text\/event-stream/.test(events.type) && events.n >= 2, JSON.stringify(events));
+    check("a ping carries the character's name", (await request(`${lanHttps}/api/table`, { cookie: pc })).json?.ping?.by === "Aria");
+    const pj = await request(`${lanHttps}/join?code=${pcode}`);
+    check("the player link signs a device in and opens the player page", pj.status === 302 && pj.headers.location === "/#/player" && /dmboard_session=\S+/.test(String(pj.headers["set-cookie"] ?? "")));
+    await request(`${local}/api/assets/${shown}`, { method: "DELETE" });
+    check("deleting the map clears the table", (await request(`${lanHttps}/api/table`, { cookie: pc })).json?.mapId === null);
+
     const jbad = await request(`${lanHttps}/join?code=ZZZZ-ZZZZ`);
     check("a join link with a wrong code signs nobody in", jbad.status === 302 && !jbad.headers["set-cookie"]);
     check("requests relayed by a proxy on this machine are not treated as local",

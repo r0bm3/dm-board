@@ -139,12 +139,12 @@ async function runSplit(name, net) {
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/split-${name}-settings.png`, fullPage: true });
   await context.close();
 
-  // A TV: opened with the link that carries the code, straight to the player screen.
+  // A player's device: opened with the player link, straight to the player page.
   const tv = await browser.newContext({ viewport: { width: 1920, height: 1080 }, ignoreHTTPSErrors: true });
   const screen = await tv.newPage();
   await screen.goto(net.playerUrls[0]);
   await screen.waitForTimeout(1500);
-  check("the player screen link signs a TV in", /#\/player$/.test(screen.url()) && (await screen.locator(tid("screen-access")).count()) === 0, screen.url().replace(/code=[^&]+/, "code=…"));
+  check("the player link signs a device in", /#\/player$/.test(screen.url()) && (await screen.locator(tid("screen-access")).count()) === 0, screen.url().replace(/code=[^&]+/, "code=…"));
   await tv.close();
 
   // A stranger: the page loads, the board does not.

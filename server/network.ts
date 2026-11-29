@@ -42,7 +42,8 @@ const COOKIE = "dmboard_session";
 const SESSION_DAYS = 180;
 const MAX_SESSIONS = 50;
 
-interface Session { h: string; t: number; ua: string }
+/** r: "player" for a device signed in with the player code. m: the party member it plays. */
+interface Session { h: string; t: number; ua: string; r?: "player"; m?: number }
 
 // ---------------------------------------------------------------- access code and sessions
 
@@ -59,9 +60,19 @@ export function accessCode(): string {
   if (!c) { c = newCode(); storage.setSetting("access.code", c); }
   return c;
 }
-function codeMatches(input: string) {
-  const a = Buffer.from(normalizeCode(input)), b = Buffer.from(normalizeCode(accessCode()));
+/** The code handed to players: it opens the player page and nothing else. */
+export function playerCode(): string {
+  let c = storage.getSetting<string>("access.playerCode");
+  if (!c) { c = newCode(); storage.setSetting("access.playerCode", c); }
+  return c;
+}
+function sameCode(input: string, code: string) {
+  const a = Buffer.from(normalizeCode(input)), b = Buffer.from(normalizeCode(code));
   return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+export type Role = "dm" | "player";
+function codeRole(input: string): Role | null {
+  return sameCode(input, accessCode()) ? "dm" : sameCode(input, playerCode()) ? "player" : null;
 }
 
 const hash = (token: string) => crypto.createHash("sha256").update(token).digest("hex");
@@ -69,9 +80,11 @@ function sessions(): Session[] {
   const cutoff = Date.now() - SESSION_DAYS * 86400e3;
   return (storage.getSetting<Session[]>("access.sessions") ?? []).filter((s) => s.t > cutoff);
 }
-function createSession(ua: string) {
+function createSession(ua: string, role: Role) {
   const token = crypto.randomBytes(32).toString("base64url");
-  const list = [...sessions(), { h: hash(token), t: Date.now(), ua: ua.slice(0, 120) }].slice(-MAX_SESSIONS);
+  const s: Session = { h: hash(token), t: Date.now(), ua: ua.slice(0, 120) };
+  if (role === "player") s.r = "player";
+  const list = [...sessions(), s].slice(-MAX_SESSIONS);
   storage.setSetting("access.sessions", list);
   return token;
 }
@@ -82,11 +95,23 @@ function cookieToken(req: Request): string | null {
   }
   return null;
 }
-function hasSession(req: Request) {
+function sessionOf(req: Request): Session | null {
   const t = cookieToken(req);
-  if (!t) return false;
+  if (!t) return null;
   const h = hash(t);
-  return sessions().some((s) => s.h === h);
+  return sessions().find((s) => s.h === h) ?? null;
+}
+/** The party member a signed-in device plays, and a way to set it. */
+export const claimOf = (req: Request) => sessionOf(req)?.m ?? null;
+export function setClaim(req: Request, member: number | null) {
+  const mine = sessionOf(req);
+  if (!mine) return false;
+  storage.setSetting("access.sessions", sessions().map((s) => {
+    if (s.h !== mine.h) return s;
+    const { m: _m, ...rest } = s;
+    return member == null ? rest : { ...rest, m: member };
+  }));
+  return true;
 }
 function dropSession(req: Request) {
   const t = cookieToken(req);
@@ -121,14 +146,19 @@ const forwarded = (req: Request) => Boolean(req.headers["x-forwarded-for"] || re
 export function isLocalClient(req: Request) {
   return isLoopbackAddress(req.socket.remoteAddress) && isLoopbackHostName(hostOf(req)) && !forwarded(req);
 }
-export function isAuthorized(req: Request) {
-  if (POLICY === "open") return true;
-  if (POLICY === "code" && isLocalClient(req)) return true;
-  return hasSession(req);
+/** dm: the whole board. player: the player page only. null: not signed in. */
+export function roleOf(req: Request): Role | null {
+  if (POLICY === "open") return "dm";
+  if (POLICY === "code" && isLocalClient(req)) return "dm";
+  const s = sessionOf(req);
+  return s ? (s.r === "player" ? "player" : "dm") : null;
 }
+export const isAuthorized = (req: Request) => roleOf(req) !== null;
 
 // /api/quit decides for itself: a local browser or the launcher's token.
 const PUBLIC_API = new Set(["/api/health", "/api/quit", "/api/access", "/api/access/login", "/api/access/logout"]);
+// All a player's device may ask for: the shared table, artwork and the files the table uses.
+const PLAYER_API = /^\/api\/(table(\/(fog|stream|claim|ping|tokens\/[\w-]+))?|img|assets\/\d+\/file)$/;
 
 export function installAccessControl(app: Express) {
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -146,22 +176,26 @@ export function installAccessControl(app: Express) {
       if (!same) return res.status(403).json({ message: "Forbidden origin" });
     }
 
-    if (!req.path.startsWith("/api/") || PUBLIC_API.has(req.path) || isAuthorized(req)) return next();
-    res.status(401).json({ message: "Access code required", code: "ACCESS_REQUIRED" });
+    if (!req.path.startsWith("/api/") || PUBLIC_API.has(req.path)) return next();
+    const role = roleOf(req);
+    if (!role) return res.status(401).json({ message: "Access code required", code: "ACCESS_REQUIRED" });
+    if (role === "player" && !PLAYER_API.test(req.path)) return res.status(403).json({ message: "Only the DM can do that.", code: "DM_ONLY" });
+    next();
   });
 
   app.get("/api/access", (req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    res.json({ required: POLICY !== "open", authorized: isAuthorized(req), local: isLocalClient(req), secure: isTls(req) || isLocalClient(req), https: state.tls !== null });
+    res.json({ required: POLICY !== "open", authorized: isAuthorized(req), role: roleOf(req), local: isLocalClient(req), secure: isTls(req) || isLocalClient(req), https: state.tls !== null });
   });
 
   app.post("/api/access/login", (req, res) => {
     const addr = req.socket.remoteAddress ?? "?";
     if (throttled(addr)) return res.status(429).json({ message: "Too many wrong codes. Wait ten minutes and try again." });
     const code = typeof req.body?.code === "string" ? req.body.code : "";
-    if (!code || !codeMatches(code)) { noteFailure(addr); return res.status(401).json({ message: "That code is not right." }); }
-    setCookie(req, res, createSession(String(req.headers["user-agent"] ?? "")));
-    res.json({ ok: true });
+    const role = code ? codeRole(code) : null;
+    if (!role) { noteFailure(addr); return res.status(401).json({ message: "That code is not right." }); }
+    setCookie(req, res, createSession(String(req.headers["user-agent"] ?? ""), role));
+    res.json({ ok: true, role });
   });
 
   app.post("/api/access/logout", (req, res) => {
@@ -172,18 +206,20 @@ export function installAccessControl(app: Express) {
 
   // A link that carries the code, for a TV or tablet where typing is a chore:
   //   https://<address>:<port>/join?code=XXXX-XXXX          the dashboard
-  //   https://<address>:<port>/join?code=XXXX-XXXX&to=player the player screen
+  //   https://<address>:<port>/join?code=XXXX-XXXX&to=player the table display (TV)
+  //   https://<address>:<port>/join?code=<player code>      a player's own page
   app.get("/join", (req, res) => {
     const addr = req.socket.remoteAddress ?? "?";
-    const target = req.query.to === "player" ? "/#/player" : "/";
+    const target = req.query.to === "player" ? "/#/player/tv" : "/";
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Referrer-Policy", "no-referrer");
     if (POLICY === "open" || isAuthorized(req)) return res.redirect(302, target);
     if (throttled(addr)) return res.status(429).type("text/plain").send("Too many wrong codes. Wait ten minutes and try again.");
     const code = typeof req.query.code === "string" ? req.query.code : "";
-    if (code && codeMatches(code)) setCookie(req, res, createSession(String(req.headers["user-agent"] ?? "")));
+    const role = code ? codeRole(code) : null;
+    if (role) setCookie(req, res, createSession(String(req.headers["user-agent"] ?? ""), role));
     else if (code) noteFailure(addr);
-    res.redirect(302, target);
+    res.redirect(302, role === "player" ? "/#/player" : target);
   });
 
   app.get("/api/network", (req, res) => {
@@ -207,6 +243,7 @@ export function installAccessControl(app: Express) {
     const t = cookieToken(req);
     const keep = t ? sessions().filter((s) => s.h === hash(t)) : [];
     storage.setSetting("access.code", newCode());
+    storage.setSetting("access.playerCode", newCode());
     storage.setSetting("access.sessions", keep);
     res.json(networkInfo(req));
   });
@@ -402,7 +439,7 @@ function announce() {
   const scheme = state.tls ? "https" : "http";
   if (state.tls && named) console.log(`other devices: https://${named.domain}:${PORT}/ (trusted certificate)`);
   for (const a of reachableAddresses()) console.log(`other devices: ${scheme}://${a}:${PORT}/`);
-  if (POLICY !== "open") console.log(`access code for other devices: ${accessCode()}`);
+  if (POLICY !== "open") console.log(`access code for other devices: ${accessCode()} (players: ${playerCode()})`);
   else console.log("warning: DMBOARD_ACCESS=open, so anyone who can reach this address can use the board");
 }
 
@@ -441,7 +478,9 @@ function networkInfo(req: Request) {
     plainUrls: state.lan && state.tls ? addrs.map((a) => `http://${a}:${PORT}/`) : [],
     code,
     joinUrls: base.map((b) => (code ? `${b}/join${q}` : `${b}/`)),
-    playerUrls: base.map((b) => (code ? `${b}/join${q}&to=player` : `${b}/#/player`)),
+    playerCode: code ? playerCode() : null,
+    playerUrls: base.map((b) => (code ? `${b}/join?code=${encodeURIComponent(playerCode())}` : `${b}/#/player`)),
+    screenUrls: base.map((b) => (code ? `${b}/join${q}&to=player` : `${b}/#/player/tv`)),
     tls: state.tls ? { selfSigned: state.tls.selfSigned, fingerprint: state.tls.fingerprint, expires: state.tls.expires, names: state.tls.names } : null,
     namedCertificate: state.tls && named ? named.domain : null,
     acme: acmeStatus(),

@@ -1,7 +1,7 @@
 # DM Board
 
 A dashboard for running a Dungeons & Dragons session: a scene-based soundboard,
-timers, a random-event generator, a dice roller, battle maps with a player screen,
+timers, a random-event generator, a dice roller, battle maps with a page for the players,
 party tracking, and fast search across your D&D Beyond content. It runs as a small
 local server and you use it in a browser.
 
@@ -61,6 +61,9 @@ DM Board is free software under the GNU General Public License, version 3 or lat
   own music, ambience and one-shot trigger buttons. Pick the scene the party is in and
   the board shows the buttons for it. Scenes can be added, renamed, reordered,
   duplicated and deleted, and each pad has its own volume.
+- One loop at a time. Starting a music or ambience loop ends the loop that was
+  playing; a scene's start button still starts that scene's set together. One-shots
+  play over the loop. Pressing a button that is playing stops that sound at once.
 - A ready-made campaign for *The Crooked Moon* with 18 scenes, from the Ghostlight
   Express to Moonfall, plus a drop-in combat scene.
 - Upload your own audio. It appears in the library and can be added to any scene.
@@ -84,12 +87,22 @@ DM Board is free software under the GNU General Public License, version 3 or lat
   (`3d6+2d8-1`, `4d6kh3`, `2d20kl1`) or built with buttons.
 - Advantage and disadvantage, keep-highest and keep-lowest, and a roll history.
 
-**Maps and the player screen**
+**Maps and the player page**
 
 - Upload battle maps. They are converted to WebP in the browser and stored in the
   database.
-- A separate player screen (`#/player`) for a TV or second monitor, with fog of war
-  that you reveal by painting on the DM's copy.
+- Fog of war that you reveal by painting on the DM's copy.
+- A page of their own for the players (`#/player`), opened on each player's phone,
+  tablet or laptop with a separate player code. A player picks their character and
+  gets the shared map with its fog, everyone's tokens, their own character (hit
+  points, armor class, ability scores, conditions, a link to the D&D Beyond sheet)
+  and the party. They can pan and zoom, drag their own token, and double-tap to point
+  at something for the whole table.
+- Tokens for the party (portraits and hit points come from D&D Beyond) and named
+  markers for monsters. Markers under fog, or marked hidden, are not shown to players.
+- Optionally, players hear what the soundboard plays on their own devices.
+- A table display (`#/player/tv`) for a TV or second monitor: the same map without
+  controls.
 
 **Party and initiative**
 
@@ -206,13 +219,15 @@ selection may be missing.
 - **Timers**: add timers and stopwatches; switch on the event timer, set its window
   and choose which tables it draws from.
 - **Dice**: type a formula or click dice into the pool, then roll.
-- **Maps**: upload a map, send it to the player screen, and paint to reveal it.
+- **Maps**: upload a map, send it to the players, and paint to reveal it. The
+  **Players** button places tokens, locks or unlocks token movement, shares the
+  soundboard's audio and shows the link to hand to the players.
 - **Party**: add characters by hand or import them from D&D Beyond.
 - **Compendium**: search, or use the search box in the header from any screen.
 - **Settings**: link D&D Beyond, build the compendium cache, see storage use, let
   other devices in, and quit the desktop app.
 
-To show the player screen on a TV, open `http://127.0.0.1:8420/#/player` in a second
+To show the map on a TV, open `http://127.0.0.1:8420/#/player/tv` in a second
 browser window, drag it to the TV, and use the browser's own full-screen shortcut.
 To reach the board from another device on your network, see the next section.
 
@@ -238,7 +253,8 @@ browser. Nothing outside the computer can connect.
 ### Separate machines
 
 Use this to run the board on a desktop or a small always-on machine and control it
-from a laptop, to put the player screen on a tablet, or to let a co-DM in.
+from a laptop, to give each player the player page on their own device, or to let a
+co-DM in.
 
 **On the machine that will be the server**
 
@@ -246,7 +262,17 @@ from a laptop, to put the player screen on a tablet, or to let a co-DM in.
    network use the board**. The server starts listening on the network straight away;
    no restart is needed.
 2. The panel now shows the address for other devices, an **access code** such as
-   `K7QM-4XPD`, a link that already contains the code, and a link for the player screen.
+   `K7QM-4XPD`, a link that already contains the code, a **player code** and
+   **player link** for the players, and a link for a table display (TV).
+
+**For the players**
+
+Send the player link (or the address plus the player code) to the players. Each one
+opens it, picks their character, and stays signed in on that device. The player code
+opens only the player page: the map on the table, the party and the sounds you share.
+It cannot reach the dashboard, Settings, your other maps or your D&D Beyond account.
+Character details are the ones last fetched from D&D Beyond; press **Refresh** under
+Party to update them.
 
 The same thing can be done without the browser by putting `DMBOARD_HOST=0.0.0.0` in
 `config.env` (see [Configuration](#configuration)). The address and the access code
@@ -266,8 +292,9 @@ are then written to the log each time the server starts.
 
 - **Sound plays on the device whose browser pressed the button**, not on the server.
   If the speakers are plugged into the server, press the pads in a browser on the
-  server. A second device is useful for the player screen, the compendium, timers
-  and dice.
+  server. A second device is useful for the compendium, timers and dice. The exception is
+  **Players hear the soundboard** (Maps > Players): with it on, each player's page
+  plays the same sounds once the player taps to allow sound.
 - A browser on the server itself is never asked for the code.
 - **New code** in the same panel replaces the access code and signs every other
   device out.
@@ -542,9 +569,14 @@ a new address. Give the server a fixed address in your router to avoid that.
   random on first use, and stored in `data.db`. A device that enters it gets a
   session cookie (`HttpOnly`, `SameSite=Strict`, and `Secure` over HTTPS) that lasts
   180 days. Only a hash of each session is stored. Wrong codes are rate limited.
-- **Everyone with the code has full control**, including the Settings screen, your
-  uploads and the linked D&D Beyond account. There are no separate player and DM
-  accounts. Give the code to people you would hand the laptop to.
+- **Everyone with the access code has full control**, including the Settings screen,
+  your uploads and the linked D&D Beyond account. Give it to people you would hand
+  the laptop to. Players get the **player code** instead, which opens the player page
+  and nothing else; the server refuses everything else for those devices.
+- **Fog of war hides the map on screen, not on the wire.** A player's browser
+  receives the whole image of the map on the table and draws the fog over it, so
+  someone who digs through the browser's developer tools could see under the fog.
+  Maps that are not on the table are not sent to players at all.
 - **HTTPS for other devices uses a self-made certificate.** It encrypts the
   connection but cannot prove to a browser that the server is really yours, which is
   why browsers warn. On a home network that is an acceptable trade. For a
@@ -624,7 +656,9 @@ server/                Express server
                        data folder, signals, file locks, network addresses, quit token
   network.ts           same-machine and separate-machine modes: binding, HTTP and
                        HTTPS on one port, certificate, access code, sessions
-  routes.ts            REST API (assets, events, party, scenes, player screen, storage)
+  routes.ts            REST API (assets, events, party, scenes, storage)
+  table.ts             the shared table: map, fog, tokens, shared audio, pings, and
+                       the event stream that keeps the player pages current
   storage.ts           SQLite access through better-sqlite3 and Drizzle
   ddb.ts               D&D Beyond session, campaigns and characters
   compendium.ts        D&D Beyond compendium sync and full-text search
@@ -744,7 +778,7 @@ fetched and play, **Stop all** silences it, a dice formula rolls, Firefox offers
 output chooser and Chrome lists outputs after the microphone prompt, and there are no
 script errors. Then the split layout: a new device gets the code prompt, a wrong code
 is turned away, the right one opens the board, a scene plays on the second device,
-the device stays signed in after a reload, the player-screen link signs a TV in, and
+the device stays signed in after a reload, the player link signs a device in, and
 a device without the code sees nothing but the prompt.
 
 **Launchers** (`script/macos/test-launcher.sh`, `script/desktop/test-launcher.sh`):
@@ -795,6 +829,10 @@ modes, and a damaged install.
   browsers editing the same thing at once will overwrite each other.
 - **Sound follows the browser.** Audio plays on the device that pressed the button.
   The server cannot play sound on its own speakers for a remote browser.
+- **The player page was tested in desktop Chromium only**, with a phone-sized window
+  and mouse input standing in for touch. It has not been run on a real phone or
+  tablet, in Safari on iOS, or with several real players at once, and shared audio
+  was checked by confirming the player's browser loads the sounds, not by listening.
 - **The two-machine layout was tested on one machine**, by connecting to the server
   through its network address. See [What has been tested](#what-has-been-tested).
 - **AirPlay** has no direct sender in Firefox or Chrome. Select the AirPlay device as
