@@ -1,0 +1,109 @@
+# Desktop packages
+
+One codebase, three packages. Each one carries its own Node.js runtime and SQLite
+module, starts a local server on `127.0.0.1:8420`, and opens the dashboard in a browser.
+
+| System | File | Built by |
+| --- | --- | --- |
+| macOS 11+ (Apple Silicon and Intel) | `DM-Board-<version>-macOS.dmg` | `script/package-macos.sh` |
+| Windows 10/11, 64-bit | `DM-Board-<version>-Windows-x64-Setup.exe` | `script/package-windows.sh` |
+| Linux, 64-bit (Flatpak) | `DM-Board-<version>-Linux-x86_64.flatpak` | `script/package-flatpak.sh` |
+
+All three scripts run on Linux. `.github/workflows/packages.yml` runs them and then
+installs and starts every package on its own operating system.
+
+## Browsers
+
+Firefox is the browser DM Board is built for; Google Chrome is the supported
+alternative. The launcher opens the first one it finds, in that order, and falls back
+to the system default browser.
+
+- Firefox picks an audio output with its own chooser ("Choose output").
+- Chrome has no such chooser. "List outputs" asks for microphone access once, because
+  that is the only way Chrome will name the speakers; the microphone is released at once.
+
+`config.env` in the data folder changes the defaults:
+
+```
+DMBOARD_PORT=8420        # first port to try (the next nine are tried after it)
+DMBOARD_HOST=0.0.0.0     # let other devices on the network reach the board
+DMBOARD_BROWSER=auto     # auto | firefox | chrome | default
+                         # or a bundle id (macOS) / full path to a browser (Windows)
+```
+
+## Where things live
+
+| | Program | Data (`data.db`, `uploads/`, `config.env`) | Log |
+| --- | --- | --- | --- |
+| macOS | `/Applications/DM Board.app` | `~/Library/Application Support/DM Board` | `~/Library/Logs/DM Board/server.log` |
+| Windows | `%LOCALAPPDATA%\Programs\DM Board` | `%LOCALAPPDATA%\DM Board` | `%LOCALAPPDATA%\DM Board\logs\server.log` |
+| Flatpak | managed by Flatpak | `~/.var/app/com.dmboard.DMBoard/data/dm-board` | `…/dm-board/logs/server.log` |
+
+Updating or removing the program never touches the data folder.
+
+## Installing
+
+**macOS.** Open the disk image and drag DM Board to Applications. The build is not
+signed with an Apple Developer ID, so the first launch is blocked: either run
+`xattr -cr "/Applications/DM Board.app"` once, or try to open it and then choose
+System Settings > Privacy & Security > Open Anyway.
+
+**Windows.** Run the setup program. It installs for the current user and does not ask
+for administrator rights. The build is not code-signed, so SmartScreen shows
+"Windows protected your PC": choose More info > Run anyway. Remove it from
+Settings > Apps > Installed apps.
+
+**Linux.** Flatpak and the Flathub remote are needed (both are set up out of the box on
+Linux Mint):
+
+```
+flatpak install --user DM-Board-<version>-Linux-x86_64.flatpak   # pulls the runtime from Flathub
+flatpak run com.dmboard.DMBoard                                  # or use the menu entry
+flatpak run com.dmboard.DMBoard --quit                           # stop it (or Settings > Quit DM Board)
+flatpak uninstall --user com.dmboard.DMBoard
+```
+
+The sandbox has network access and nothing else, so it cannot name a browser: the
+dashboard opens in the system default browser. To let it pick Firefox or Chrome
+itself, allow it to start programs on the host (this lifts the sandbox for that purpose):
+
+```
+flatpak override --user --talk-name=org.freedesktop.Flatpak com.dmboard.DMBoard
+```
+
+In every package the server keeps running after the browser tab is closed. Open the
+app again to get the dashboard back; stop it from Settings > Quit DM Board.
+
+## How each package starts
+
+- **macOS**: a universal native stub runs `Resources/launch.sh` (see `script/macos/README.md`).
+- **Windows**: `DM Board.exe` is a small windowed stub (`script/windows/stub.c`) that runs
+  `runtime\node.exe app\launcher.cjs` hidden. The launcher starts the server detached and exits.
+- **Flatpak**: `/app/bin/dm-board` runs the same `launcher.cjs`, which stays in the
+  foreground because a Flatpak sandbox ends with its first process.
+
+`script/desktop/launcher.cjs` is shared by Windows and Linux. A second launch finds the
+running server through `/api/health` and only opens the browser; a server from another
+version is stopped and replaced.
+
+## Building
+
+```
+npm ci
+script/package-macos.sh      # needs zig, rcodesign, hfsprogs, libdmg-hfsplus, python ds_store
+script/package-windows.sh    # needs zig and NSIS (makensis)
+script/package-flatpak.sh    # needs flatpak and flatpak-builder with the Flathub remote
+```
+
+`SKIP_BUILD=1` reuses an existing `dist/`. The workflow file lists the exact tool
+versions and how they are installed on Ubuntu 24.04.
+
+Tests that run on Linux without the target system:
+
+```
+script/macos/test-launcher.sh ".package-macos/stage/DM Board.app"
+STAGE_ONLY=1 script/package-flatpak.sh && script/desktop/test-launcher.sh .package-flatpak/stage
+node script/desktop/browser-smoke.mjs http://127.0.0.1:8420 firefox,chrome
+```
+
+Tests that need the target system are in `script/ci/` and run from the workflow.

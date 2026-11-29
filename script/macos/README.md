@@ -29,7 +29,7 @@ Optional `~/Library/Application Support/DM Board/config.env`:
 ```
 DMBOARD_PORT=8420                      # first port to try
 DMBOARD_HOST=0.0.0.0                   # let other devices on the network reach the board
-DMBOARD_BROWSER=org.mozilla.firefox    # bundle id of the browser to open
+DMBOARD_BROWSER=auto                   # auto (Firefox, then Chrome, then default) | firefox | chrome | default | a bundle id
 ```
 
 ## Build prerequisites (Linux)
