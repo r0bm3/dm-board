@@ -7,8 +7,10 @@ import { audio } from "@/lib/audio";
 import { startRef } from "@/lib/packs";
 import { fogUrl, stageTokens, useTable } from "@/lib/table";
 import { MapStage, type MapStageHandle } from "@/components/MapStage";
+import { useTokenActions } from "@/components/TokenActions";
+import { useFullscreen } from "@/hooks/use-fullscreen";
 import { imgProxy } from "@/components/Compendium";
-import { Crosshair, ExternalLink, Eye, Footprints, Heart, Maximize, Shield, Swords, Users, Volume2, VolumeX, X } from "lucide-react";
+import { Crosshair, ExternalLink, Eye, Footprints, Heart, Shield, Swords, Users, Volume2, VolumeX, X } from "lucide-react";
 
 const refresh = () => queryClient.invalidateQueries({ queryKey: ["/api/table"] });
 const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
@@ -63,6 +65,8 @@ export default function PlayerView() {
   const [panel, setPanel] = useState(false);
   const [sound, setSound] = useState(false);
   const [banner, setBanner] = useState<TableState["banner"]>(null);
+  const actions = useTokenActions(tv ? undefined : st, "top-16");
+  const fs = useFullscreen();
 
   const fromUrl = /^\d+$/.test(who) ? Number(who) : null;
   const mineId = tv ? null : fromUrl ?? st?.you ?? null;
@@ -92,7 +96,8 @@ export default function PlayerView() {
     <div className="always-dark fixed inset-0 overflow-hidden bg-black text-foreground" data-testid="player-view">
       {st?.mapId ? (
         <MapStage key={st.mapId} ref={stage} mapId={st.mapId} fog={fogUrl(st)} fogEnabled={st.fogEnabled} fogOpacity={1} grid={st.grid} interactive={!tv} dark
-          tokens={stageTokens(st, { mine: me?.id, canMove: (t) => !tv && st.playersMove && t.kind === "pc" && t.memberId === me?.id })}
+          tokens={stageTokens(st, { mine: me?.id, canMove: (t) => !tv && st.playersMove && t.kind === "pc" && t.memberId === me?.id, canSelect: (t) => !tv && t.kind === "pc" && t.memberId === me?.id })}
+          fx={st.fx} fullscreen={fs.native ? fs : null} {...actions.stage}
           onTokenMove={(id, x, y) => apiRequest("POST", `/api/table/tokens/${id}`, { x, y }).then(refresh).catch(refresh)}
           ping={st.ping} onPing={tv ? undefined : (x, y) => apiRequest("POST", "/api/table/ping", { x, y, by: me?.name ?? "A player" }).catch(() => {})} />
       ) : (
@@ -116,11 +121,12 @@ export default function PlayerView() {
           <div className="absolute bottom-4 right-3 flex flex-col gap-2">
             {st.shareAudio && <button onClick={toggleSound} className={`${btn} ${sound ? "text-primary" : ""}`} aria-label={sound ? "Mute the table's sound" : "Hear the table's sound"} aria-pressed={sound} data-testid="button-player-sound">{sound ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}</button>}
             {myToken && <button onClick={() => stage.current?.focus(myToken.x, myToken.y)} className={btn} aria-label="Find my token" data-testid="button-find-token"><Crosshair className="h-4 w-4" /></button>}
-            {st.mapId && <button onClick={() => stage.current?.fit()} className={btn} aria-label="Fit the map" data-testid="button-player-fit"><Maximize className="h-4 w-4" /></button>}
           </div>
           {st.shareAudio && !sound && <button onClick={toggleSound} className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full border border-primary/50 bg-black/80 px-4 py-2 text-sm text-primary backdrop-blur" data-testid="button-enable-sound">Tap to hear the table's sound</button>}
         </>
       )}
+
+      {actions.notice}
 
       {panel && st && (
         <aside className="absolute inset-y-0 right-0 flex w-80 max-w-[88vw] flex-col overflow-y-auto border-l border-border bg-card p-4 shadow-2xl" data-testid="panel-player">
@@ -169,7 +175,7 @@ export default function PlayerView() {
             ))}
             {st.party.length === 0 && <li className="text-xs text-muted-foreground">The DM has not added the party yet.</li>}
           </ul>
-          <p className="mt-4 text-xs text-muted-foreground">Drag to move the map, pinch or scroll to zoom, double-tap to point at something.{myToken && st.playersMove ? " Drag your own token to move it." : myToken ? " The DM has locked the tokens for now." : ""}</p>
+          <p className="mt-4 text-xs text-muted-foreground">Scroll or drag to move around the map. Zoom with the buttons in its corner or with a pinch. Double-tap to point at something.{myToken ? " Tap your own token for your attacks and spells, pick one, then tap its target." : ""}{myToken && st.playersMove ? " Drag your token to move it." : myToken ? " The DM has locked the tokens for now." : ""}</p>
           {st.party.length > 0 && <button onClick={switchCharacter} className="mt-3 self-start text-xs text-muted-foreground underline hover:text-foreground" data-testid="button-switch-character">{me ? "I am someone else" : "Choose my character"}</button>}
         </aside>
       )}

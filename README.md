@@ -159,8 +159,21 @@ editing a file.
   tablet or laptop with a separate player code. A player picks their character and
   gets the shared map with its fog, everyone's tokens, their own character (hit
   points, armor class, ability scores, conditions, a link to the D&D Beyond sheet)
-  and the party. They can pan and zoom, drag their own token, and double-tap to point
-  at something for the whole table.
+  and the party. They can drag their own token and double-tap to point at something
+  for the whole table.
+- The map opens as large as the screen allows. The mouse wheel or a trackpad scrolls
+  it up and down (Shift scrolls sideways) and dragging moves it. Zoom has its own
+  buttons in the corner of the map, next to **Fill** (as large as the screen allows),
+  **Whole** (the entire map in view) and a full-screen button. Pinching zooms on a
+  touch screen, and so does Ctrl or Cmd with the wheel.
+- Click a token to see what it can do. A character lists its attacks, prepared
+  spells and features from its D&D Beyond sheet; a marker named after a monster in
+  the compendium ("Goblin", "Goblin 2") lists that monster's actions and spells. Any
+  other marker gets five quick effects. Choose one, click the target, and the attack
+  or spell plays on the map for everyone: a slash, a shot, a bolt, a beam, a cone, a
+  burst sized in feet from the grid, a heal or an aura, coloured by damage type. The
+  DM can open any token; a player only their own. The animation is for show: DM
+  Board does not roll the attack or change anyone's hit points.
 - Tokens for the party (portraits and hit points come from D&D Beyond) and named
   markers for monsters. Markers under fog, or marked hidden, are not shown to players.
 - Optionally, players hear what the soundboard plays on their own devices.
@@ -307,7 +320,8 @@ selection may be missing.
 - **Timers**: add timers and stopwatches; switch on the event timer, set its window
   and choose which tables it draws from.
 - **Dice**: type a formula or click dice into the pool, then roll.
-- **Maps**: upload a map, send it to the players, and paint to reveal it. The
+- **Maps**: upload a map, send it to the players, and paint to reveal it. With the
+  hand tool, click a token for its actions and spells. The
   **Players** button places tokens, locks or unlocks token movement, shares the
   soundboard's audio and shows the link to hand to the players.
 - **Party**: add characters by hand or import them from D&D Beyond.
@@ -848,6 +862,7 @@ directory. `npm run dev` skips the access code, so keep it on `127.0.0.1`.
 client/                React front end (Vite, Tailwind, shadcn/ui, wouter hash routing)
   src/pages/           Maps, Party, PlayerView, Settings and the simple page wrappers
   src/components/      Sounds, Timers, Dice, Initiative, Compendium, MapStage, Shell,
+                       TokenActions and MapFx (a token's actions and their animations),
                        AccessGate (the access-code prompt), ConfigPanel (start-up
                        settings), ThemePanel (appearance)
   src/lib/             audio engine, dice parser, event tables, scenes, sound pack index
@@ -866,6 +881,8 @@ server/                Express server
   table.ts             the shared table: map, fog, tokens, shared audio, pings, and
                        the event stream that keeps the player pages current
   storage.ts           SQLite access through better-sqlite3 and Drizzle
+  sheet.ts             what a token can do: actions from a D&D Beyond character or a
+                       compendium stat block, and the animation each one gets
   ddb.ts               D&D Beyond session, campaigns and characters
   compendium.ts        D&D Beyond compendium sync and full-text search
 shared/schema.ts       database tables and shared types
@@ -1065,6 +1082,17 @@ modes, and a damaged install.
 - **Unsigned packages.** There is no Apple Developer ID, no notarization and no
   Windows code-signing certificate, so the first-launch warnings described under
   [Install](#install) cannot be avoided without paying for certificates.
+- **Actions on the map are a best effort.** The lists are read from the D&D Beyond
+  sheet and from compendium stat blocks, which are written for people. Expect a
+  missing or oddly named entry now and then, above all for homebrew, for class
+  features that change an attack, and for monsters whose marker is not named after
+  them. The animation is chosen from the action's range, area and damage type, so it
+  can be the wrong shape. Nothing is rolled and no hit points change. Characters
+  added by hand have only the five quick effects. This was checked in
+  desktop Firefox and Chromium with three public D&D Beyond characters and the free
+  compendium, not with a full campaign or on real phones.
+- **Full screen on iPhone.** Safari on iPhone does not let a page go full screen, so
+  the button is not shown there; the player page already uses the whole window.
 - **No tray icon on Linux.** The Flatpak has menu entries to open the dashboard and to
   quit, but nothing in the panel while it runs.
 - **Start-up settings need a restart** and can only be changed on the machine that

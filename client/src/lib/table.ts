@@ -35,12 +35,12 @@ function listen(fn: (live: boolean) => void) {
 const hpOf = (c?: TableCharacter | null) => (c && c.hpMax ? Math.max(0, Math.min(1, (c.hpCurrent ?? c.hpMax) / c.hpMax)) : null);
 
 /** Tokens as the map draws them. Characters sit above the fog; everything else below it. */
-export function stageTokens(t: TableState, opts: { mine?: number | null; canMove: (tok: MapToken) => boolean }): StageToken[] {
+export function stageTokens(t: TableState, opts: { mine?: number | null; canMove: (tok: MapToken) => boolean; canSelect?: (tok: MapToken) => boolean }): StageToken[] {
   return t.tokens.map((tok) => {
     const c = tok.kind === "pc" ? t.party.find((p) => p.id === tok.memberId) : null;
     return {
       id: tok.id, name: c?.name ?? tok.name, x: tok.x, y: tok.y, img: imgProxy(c?.avatarUrl), color: tok.color,
-      above: tok.kind === "pc", mine: tok.kind === "pc" && tok.memberId === opts.mine, movable: opts.canMove(tok), dim: !!tok.hidden, hp: hpOf(c),
+      above: tok.kind === "pc", mine: tok.kind === "pc" && tok.memberId === opts.mine, movable: opts.canMove(tok), selectable: opts.canSelect?.(tok) ?? false, dim: !!tok.hidden, hp: hpOf(c),
     };
   });
 }

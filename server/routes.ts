@@ -344,7 +344,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     res.json(b);
   });
   app.delete("/api/scenes", (_req, res) => { storage.deleteSetting("scenes"); res.json(null); });
-  registerTable(app);
+  registerTable(app, async (ddbId) => { let token: string | undefined; try { token = await ddbToken(); } catch {} await importCharacter(ddbId, token); });
   registerTheme(app);
 
   return httpServer;

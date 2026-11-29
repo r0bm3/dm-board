@@ -3,8 +3,9 @@
 // which leaves the fog image out (fetched once per change from /api/table/fog) and
 // adds the party. A server-sent event stream tells every page when something changed.
 import type { Express, Request, Response } from "express";
-import type { CharacterSummary, MapToken, PlayerViewState, SharedSound, TableState } from "@shared/schema";
-import { storage } from "./storage";
+import type { CharacterSummary, MapFx, MapToken, PlayerViewState, SheetAction, SharedSound, TableState, TokenSheet } from "@shared/schema";
+import { storage, compendiumDb } from "./storage";
+import { basicActions, monsterActions } from "./sheet";
 import { claimOf, roleOf, setClaim } from "./network";
 
 type Table = Omit<PlayerViewState, "fog">;
@@ -19,6 +20,8 @@ let table: Table = { ...defaults };
 let fog: string | null = null;
 let fogVersion = 1;
 let ping: TableState["ping"] = null;
+let effects: Array<MapFx & { secret?: boolean }> = []; // actions playing on the map right now; not stored
+const FX_LIFE = 4000;
 const streams = new Set<Response>();
 
 function load() {
@@ -75,8 +78,38 @@ function party() {
   return storage.listParty().map((m) => {
     let d: Partial<CharacterSummary> = {};
     try { d = JSON.parse(m.data); } catch { /* manual entry */ }
-    return { ...d, id: m.id, name: d.name ?? m.name };
+    return { ...d, id: m.id, name: d.name ?? m.name, ddbId: m.ddbId ?? d.ddbId };
   });
+}
+
+/** A marker's stat block: the compendium monster with the same name ("Ghoul 2" and "Ghoul B" find Ghoul). */
+function statBlock(name: string) {
+  const tries = [name.trim(), name.trim().replace(/\s*[#(]?\s*(\d+|[A-Za-z])\s*\)?$/, "").trim()];
+  for (const n of tries) {
+    if (n.length < 2) continue;
+    const hit = compendiumDb.search(n, ["monster"], 5).find((h) => h.name.toLowerCase() === n.toLowerCase());
+    if (hit) return hit;
+  }
+  return undefined;
+}
+const findSpell = (name: string) => {
+  const s = compendiumDb.search(name, ["spell"], 3).find((h) => h.name.toLowerCase() === name.toLowerCase());
+  return s ? { name: s.name, level: s.detail.level, range: s.detail.range, description: s.detail.description, school: s.subtitle.match(/(abjuration|conjuration|divination|enchantment|evocation|illusion|necromancy|transmutation)/i)?.[1] } : undefined;
+};
+
+/** What the token can do. Characters come from their sheet, markers from the compendium. */
+async function sheetOf(t: MapToken, refresh?: (ddbId: number) => Promise<unknown>): Promise<TokenSheet> {
+  const basic = basicActions();
+  if (t.kind === "pc") {
+    let c = party().find((m) => m.id === t.memberId);
+    // sheets saved before 1.3.3 have no actions yet: read the character again, once
+    if (c?.ddbId && !c.actions && refresh) { try { await refresh(c.ddbId); c = party().find((m) => m.id === t.memberId); } catch { /* offline: quick effects only */ } }
+    const own: SheetAction[] = c?.actions ?? [];
+    return { tokenId: t.id, name: c?.name ?? t.name, subtitle: [c?.race, c?.classes].filter(Boolean).join(" · ") || undefined, kind: "pc", source: own.length ? "ddb" : "basic", url: c?.url, actions: [...own, ...basic] };
+  }
+  const m = statBlock(t.name);
+  if (!m) return { tokenId: t.id, name: t.name, kind: "npc", source: "basic", actions: basic };
+  return { tokenId: t.id, name: t.name, subtitle: m.name === t.name ? m.subtitle : `${m.name} · ${m.subtitle}`, kind: "npc", source: "compendium", url: m.url, actions: [...monsterActions(m.detail, findSpell), ...basic] };
 }
 
 function view(req: Request): TableState {
@@ -89,11 +122,12 @@ function view(req: Request): TableState {
     audio: table.shareAudio ? table.audio : [],
     fogVersion,
     ping: ping && Date.now() - ping.at < 5000 ? ping : null,
-    party: members, role, you: claimOf(req),
+    fx: effects.filter((f) => Date.now() - f.at < FX_LIFE && (role === "dm" || !f.secret)).map(({ secret, ...f }) => f),
+    party: members.map(({ actions, ...m }) => m), role, you: claimOf(req),
   };
 }
 
-export function registerTable(app: Express) {
+export function registerTable(app: Express, refreshCharacter?: (ddbId: number) => Promise<unknown>) {
   load();
 
   // ---- the DM's side (players are kept out of /api/player by the access rules)
@@ -168,5 +202,42 @@ export function registerTable(app: Express) {
     tableChanged();
     setTimeout(() => { if (ping === mine) { ping = null; tableChanged(); } }, 5000).unref();
     res.json({ ok: true });
+  });
+
+  // ---- actions on the map
+  // A player may open and use only their own character; the DM any token.
+  const tokenFor = (req: Request, res: Response) => {
+    const t = table.tokens.find((x) => x.id === req.params.id);
+    if (!t) { res.status(404).json({ message: "No such token." }); return null; }
+    if (roleOf(req) === "player" && (t.kind !== "pc" || t.memberId !== claimOf(req))) { res.status(403).json({ message: "You can only use your own character." }); return null; }
+    return t;
+  };
+  app.get("/api/table/tokens/:id/sheet", async (req, res) => {
+    const t = tokenFor(req, res);
+    if (t) res.json(await sheetOf(t, refreshCharacter));
+  });
+
+  // Play an action: an animation from the token to a target, on everyone's map. Not stored.
+  app.post("/api/table/tokens/:id/fx", async (req, res) => {
+    const t = tokenFor(req, res);
+    if (!t) return;
+    const sheet = await sheetOf(t);
+    const a = sheet.actions.find((x) => x.id === String(req.body?.actionId));
+    if (!a) return res.status(404).json({ message: "That action is not on this sheet." });
+    const player = roleOf(req) === "player";
+    const target = table.tokens.find((x) => x.id === String(req.body?.targetId ?? "") && !(player && x.hidden));
+    const x = Number(req.body?.x), y = Number(req.body?.y);
+    const from = { x: t.x, y: t.y };
+    const to = a.self ? from : target ? { x: target.x, y: target.y } : Number.isFinite(x) && Number.isFinite(y) ? { x: num(x, 0, 30000), y: num(y, 0, 30000) } : null;
+    if (!to) return res.status(400).json({ message: "Pick a target." });
+    const far = Math.hypot(to.x - from.x, to.y - from.y) > table.grid.size * 1.6;
+    const fx: MapFx & { secret?: boolean } = {
+      id: Math.random().toString(36).slice(2, 10), at: Date.now(), kind: a.fx === "slash" && a.thrown && far ? "shot" : a.fx, color: a.color,
+      from, to, ...(a.radius ? { radius: a.radius } : {}), label: `${sheet.name}: ${a.name}`, ...(t.hidden ? { secret: true } : {}),
+    };
+    effects = [...effects.filter((f) => Date.now() - f.at < FX_LIFE).slice(-11), fx];
+    tableChanged();
+    const { secret, ...shown } = fx;
+    res.json(shown);
   });
 }

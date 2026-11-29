@@ -3,6 +3,7 @@
 // Account linking = the user's CobaltSession cookie, exchanged for a
 // short-lived bearer token. The cookie is stored server-side only.
 import type { CharacterSummary, DdbCampaign } from "@shared/schema";
+import { characterActions } from "./sheet";
 
 const UA = "Mozilla/5.0 (DM Board)";
 let tokenCache: { cookie: string; token: string; exp: number } | null = null;
@@ -149,6 +150,7 @@ export function summarize(d: any): CharacterSummary {
     url: d.readonlyUrl || `https://www.dndbeyond.com/characters/${d.id}`,
     fetchedAt: new Date().toISOString(),
     campaign: d.campaign ? { id: d.campaign.id, name: d.campaign.name } : null,
+    actions: characterActions(d, stats, prof),
   };
 }
 

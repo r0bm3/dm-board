@@ -67,6 +67,44 @@ export interface CharacterSummary {
   url?: string;
   fetchedAt?: string;
   campaign?: { id: number; name: string } | null;
+  actions?: SheetAction[]; // attacks, spells and features read from the sheet; left out of /api/table
+}
+
+/** How an action looks on the map. */
+export type FxKind = "slash" | "shot" | "bolt" | "beam" | "cone" | "burst" | "heal" | "aura";
+/** One thing a character or creature can do, as the map's action list shows it. */
+export interface SheetAction {
+  id: string;
+  name: string;
+  group: "attack" | "spell" | "feature" | "basic";
+  level?: number; // spell level, 0 for a cantrip
+  summary?: string; // "+5 to hit · 1d8+3 slashing · reach 5 ft."
+  text?: string; // plain-text description
+  fx: FxKind;
+  color: string;
+  radius?: number; // feet: the size of an area, or the length of a cone or line
+  self?: boolean; // happens on the one who uses it, no target to pick
+  thrown?: boolean; // a melee weapon that flies when the target is out of reach
+}
+export interface TokenSheet {
+  tokenId: string;
+  name: string;
+  subtitle?: string;
+  kind: "pc" | "npc";
+  source: "ddb" | "compendium" | "basic";
+  url?: string;
+  actions: SheetAction[];
+}
+/** An action playing on everyone's map for a moment. Positions are in map image pixels. */
+export interface MapFx {
+  id: string;
+  at: number;
+  kind: FxKind;
+  color: string;
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+  radius?: number; // feet
+  label: string;
 }
 
 export interface DdbStatus {
@@ -106,6 +144,7 @@ export interface TableCharacter extends CharacterSummary { id: number }
 export interface TableState extends Omit<PlayerViewState, "fog"> {
   fogVersion: number;
   ping: { x: number; y: number; at: number; by: string } | null;
+  fx: MapFx[];
   party: TableCharacter[];
   role: "dm" | "player";
   you: number | null; // party member this device plays

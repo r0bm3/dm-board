@@ -6,6 +6,8 @@ import { uploadAsset, errMessage, fileUrl } from "@/lib/api";
 import { compressImage, fmtBytes } from "@/lib/image";
 import { MapStage, type MapStageHandle, type Tool } from "@/components/MapStage";
 import { stageTokens, useTable } from "@/lib/table";
+import { useTokenActions } from "@/components/TokenActions";
+import { useFullscreen } from "@/hooks/use-fullscreen";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { Panel, Empty } from "@/components/Panel";
@@ -14,7 +16,7 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useToast } from "@/hooks/use-toast";
-import { Map as MapIcon, Upload, Loader2, Hand, Eye, EyeOff, Grid3x3, Tv, Send, Trash2, Maximize, Cloud, Users, Plus, Copy, X } from "lucide-react";
+import { Map as MapIcon, Upload, Loader2, Hand, Eye, EyeOff, Grid3x3, Tv, Send, Trash2, Cloud, Users, Plus, Copy, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const openPlayerScreen = () => window.open(`${window.location.href.split("#")[0]}#/player/tv`, "dm-player-screen", "noopener");
@@ -36,6 +38,8 @@ export default function MapsPage() {
   const table = useTable();
   const { data: net } = useQuery<{ playerUrls: string[] }>({ queryKey: ["/api/network"] });
   const [marker, setMarker] = useState("");
+  const actions = useTokenActions(table);
+  const fs = useFullscreen();
 
   // when choosing a map: if it's the one on the player screen, continue its fog
   useEffect(() => {
@@ -103,7 +107,7 @@ export default function MapsPage() {
         </div>
       </Panel>
 
-      <section className="flex min-h-[60vh] min-w-0 flex-col overflow-hidden rounded-lg border border-card-border bg-card">
+      <section className={cn("flex min-w-0 flex-col overflow-hidden bg-card", fs.on ? "fixed inset-0 z-40" : "min-h-[60vh] rounded-lg border border-card-border")} data-testid="section-map">
         <div className="flex flex-wrap items-center gap-2 border-b border-card-border p-2">
           <ToggleGroup type="single" value={tool} onValueChange={(v) => v && setTool(v as Tool)} size="sm">
             <ToggleGroupItem value="pan" aria-label="Pan" data-testid="tool-pan"><Hand className="h-4 w-4" /></ToggleGroupItem>
@@ -116,7 +120,6 @@ export default function MapsPage() {
           <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={() => stage.current?.fillFog(true)} disabled={!fogEnabled} data-testid="button-hide-all">Hide all</Button>
           <label className="flex items-center gap-1.5 text-xs text-muted-foreground"><Switch checked={grid.show} onCheckedChange={(v) => setGrid((g) => ({ ...g, show: v }))} data-testid="switch-grid" /><Grid3x3 className="h-3.5 w-3.5" />Grid</label>
           {grid.show && <div className="flex w-28 items-center gap-2 text-xs text-muted-foreground"><Slider value={[grid.size]} min={20} max={300} step={1} onValueChange={([v]) => setGrid((g) => ({ ...g, size: v }))} aria-label="Grid size" data-testid="slider-grid" /><span className="font-mono">{grid.size}</span></div>}
-          <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => stage.current?.fit()} aria-label="Fit map" data-testid="button-fit"><Maximize className="h-4 w-4" /></Button>
           <div className="ml-auto flex items-center gap-2">
             <label className="flex items-center gap-1.5 text-xs text-muted-foreground"><Switch checked={live} onCheckedChange={setLive} data-testid="switch-live" />Live fog</label>
             <Button size="sm" variant={onPlayer ? "secondary" : "default"} onClick={() => push()} disabled={sel == null} data-testid="button-send-player"><Send className="mr-1 h-4 w-4" />{onPlayer ? "Update players" : "Send to players"}</Button>
@@ -180,10 +183,11 @@ export default function MapsPage() {
         <div className="relative min-h-0 flex-1">
           {sel != null ? (
             <MapStage key={sel} ref={stage} mapId={sel} fog={fog} fogEnabled={fogEnabled} fogOpacity={0.55} grid={grid} tool={tool} brush={brush} onFogChange={onFogChange}
-              tokens={onPlayer && table ? stageTokens(table, { canMove: () => true }) : []}
+              tokens={onPlayer && table ? stageTokens(table, { canMove: () => true, canSelect: () => true }) : []} fx={onPlayer ? table?.fx : undefined} fullscreen={fs} {...actions.stage}
               onTokenMove={(id, x, y) => apiRequest("POST", `/api/table/tokens/${id}`, { x, y }).catch(fail)}
               ping={onPlayer ? table?.ping : null} onPing={onPlayer ? (x, y) => apiRequest("POST", "/api/table/ping", { x, y, by: "DM" }).catch(() => {}) : undefined} />
-          ) : <div className="grid h-full place-items-center"><Empty icon={<MapIcon className="h-6 w-6" />} title="No map selected" hint="Add a map on the left. Drag to pan, scroll to zoom, paint to reveal fog." /></div>}
+          ) : <div className="grid h-full place-items-center"><Empty icon={<MapIcon className="h-6 w-6" />} title="No map selected" hint="Add a map on the left. Scroll or drag to move around it, zoom with the buttons in its corner, paint to reveal fog." /></div>}
+          {actions.notice}
         </div>
       </section>
     </div>

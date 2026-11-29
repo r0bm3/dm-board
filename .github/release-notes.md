@@ -25,12 +25,22 @@ for the full guide.
 
 ## In this version
 
-- **HTTPS on your own computer too.** The dashboard now opens at
+- **Maps: scrolling and zoom are separate.** The mouse wheel or trackpad now scrolls
+  the map up and down instead of resizing it. Zoom has its own buttons in the corner
+  of the map; pinching, or Ctrl/Cmd with the wheel, also zooms.
+- **Maps open at the largest size the screen allows.** **Fill** and **Whole** switch
+  between that and the entire map in view, and a new button puts the map full screen.
+- **Actions and spells on the map.** Click a token for its attacks, spells and
+  features: from the D&D Beyond sheet for a character, from the compendium for a
+  marker named after a monster. Choose one, click the target, and it is animated on
+  the map for everyone. Players can only use their own character. Nothing is rolled
+  and no hit points change.
+- **HTTPS on your own computer too (from 1.3.2).** The dashboard now opens at
   `https://127.0.0.1:8420/`, with a certificate DM Board makes itself, so the browser
   warns once: choose Advanced and continue. Plain HTTP only sends browsers on to HTTPS.
   Earlier versions also answered plain HTTP on the network address, where an access
   code could cross the network unencrypted; that is closed.
-- **Port 443 as an option.** Settings > Start-up settings > Port offers 443, the
+- **Port 443 as an option (from 1.3.2).** Settings > Start-up settings > Port offers 443, the
   standard HTTPS port, so addresses need no `:8420`. Saving asks the operating system
   for what that takes through its own prompt: on Linux the kernel setting for ports
   below 1024 and ufw or firewalld, on Windows a firewall rule, on macOS the firewall

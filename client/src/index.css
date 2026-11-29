@@ -332,3 +332,23 @@ body {
 .animate-slidein { animation: slide-in .3s cubic-bezier(.2,.8,.2,1) both; }
 @media (prefers-reduced-motion: reduce) { .animate-dieroll, .animate-ember, .animate-slidein { animation: none } }
 .map-checker { background-color: hsl(var(--background)); background-image: linear-gradient(45deg, hsl(var(--muted)) 25%, transparent 25%), linear-gradient(-45deg, hsl(var(--muted)) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, hsl(var(--muted)) 75%), linear-gradient(-45deg, transparent 75%, hsl(var(--muted)) 75%); background-size: 24px 24px; background-position: 0 0, 0 12px, 12px -12px, -12px 0; }
+
+/* ---- actions playing on the map (components/MapFx.tsx) */
+.fx { position: absolute; left: 0; top: 0; z-index: 20; pointer-events: none; }
+.fx > *, .fx-proj > * { position: absolute; }
+@keyframes fx-fly { from { transform: translate(0, 0) } to { transform: translate(var(--dx), var(--dy)) } }
+@keyframes fx-fade { to { opacity: 0 } }
+@keyframes fx-ring { 0% { transform: scale(.12); opacity: 0 } 15% { opacity: 1 } 100% { transform: scale(1); opacity: 0 } }
+@keyframes fx-flash { 0% { transform: scale(.15); opacity: 0 } 20% { opacity: .95 } 100% { transform: scale(1); opacity: 0 } }
+@keyframes fx-beam { 0% { transform: rotate(var(--a)) scaleX(0); opacity: 1 } 25% { transform: rotate(var(--a)) scaleX(1); opacity: 1 } 60% { transform: rotate(var(--a)) scaleX(1); opacity: 1 } 100% { transform: rotate(var(--a)) scaleX(1); opacity: 0 } }
+@keyframes fx-cone { 0% { transform: rotate(var(--a)) scale(0); opacity: 0 } 10% { opacity: .95 } 45% { transform: rotate(var(--a)) scale(1); opacity: .9 } 100% { transform: rotate(var(--a)) scale(1); opacity: 0 } }
+@keyframes fx-slash { 0% { stroke-dashoffset: 100; opacity: 0 } 10% { opacity: 1 } 55% { stroke-dashoffset: 0; opacity: 1 } 100% { stroke-dashoffset: 0; opacity: 0 } }
+@keyframes fx-rise { 0% { transform: translateY(0) scale(.5); opacity: 0 } 25% { opacity: 1 } 100% { transform: translateY(var(--rise)) scale(1); opacity: 0 } }
+@keyframes fx-pulse { 0% { transform: scale(.45); opacity: 0 } 30% { opacity: .9 } 100% { transform: scale(1.1); opacity: 0 } }
+@keyframes fx-label { 0% { opacity: 0; transform: translate(-50%, 30%) } 10%, 82% { opacity: 1; transform: translate(-50%, 0) } 100% { opacity: 0; transform: translate(-50%, 0) } }
+@keyframes fx-still { 0% { opacity: .85 } 100% { opacity: 0 } }
+@media (prefers-reduced-motion: reduce) {
+  .fx .fx-move { display: none }
+  .fx .fx-hit { animation: fx-still 1.4s linear both !important }
+  .fx .fx-label { animation: fx-still 2.4s steps(1, end) both !important; transform: translate(-50%, 0) }
+}

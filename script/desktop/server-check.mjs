@@ -287,6 +287,20 @@ async function main() {
     await request(`${local}/api/player`, { method: "PUT", body: { playersMove: false } });
     check("the DM can lock the tokens", (await move("ta")).status === 403 && (await move("tb", "", local)).status === 200);
     await request(`${local}/api/player`, { method: "PUT", body: { playersMove: true } });
+    // actions on the map: a token's list, and the animation everyone sees
+    const act = (tok, body, cookie = pc, base = lanHttps) => request(`${base}/api/table/tokens/${tok}/fx`, { method: "POST", cookie, headers: { Origin: base }, body });
+    const mine = await request(`${lanHttps}/api/table/tokens/ta/sheet`, { cookie: pc });
+    check("a player gets their own character's actions", mine.status === 200 && mine.json?.kind === "pc" && mine.json.actions.some((a) => a.id === "basic-melee"), `HTTP ${mine.status}`);
+    check("a player cannot open another token's actions", (await request(`${lanHttps}/api/table/tokens/tb/sheet`, { cookie: pc })).status === 403 && (await request(`${lanHttps}/api/table/tokens/gh/sheet`, { cookie: pc })).status === 403);
+    check("the DM can open any token's actions", (await request(`${local}/api/table/tokens/gh/sheet`)).json?.kind === "npc");
+    const cast = await act("ta", { actionId: "basic-spell", targetId: "tb" });
+    const seen = (await request(`${local}/api/table`)).json;
+    check("a player's action plays on everyone's map", cast.status === 200 && cast.json?.kind === "bolt" && seen?.fx?.length === 1 && seen.fx[0].label === "Aria: Spell attack" && seen.fx[0].to.x === seen.tokens.find((t) => t.id === "tb").x, `HTTP ${cast.status} ${JSON.stringify(seen?.fx)}`);
+    check("a player cannot act for another token", (await act("tb", { actionId: "basic-spell", x: 1, y: 1 })).status === 403 && (await act("gh", { actionId: "basic-melee", x: 1, y: 1 })).status === 403);
+    check("an action that is not on the sheet is refused", (await act("ta", { actionId: "nope", x: 1, y: 1 })).status === 404 && (await act("ta", { actionId: "basic-spell" })).status === 400);
+    const sneak = await act("gh", { actionId: "basic-melee", targetId: "ta" }, "", local);
+    check("a hidden marker's action stays with the DM", sneak.status === 200 && (await request(`${local}/api/table`)).json?.fx?.length === 2 && (await request(`${lanHttps}/api/table`, { cookie: pc })).json?.fx?.length === 1);
+    check("the table does not carry every character's action list", !(await request(`${lanHttps}/api/table`, { cookie: pc })).json?.party?.some((m) => "actions" in m));
     const events = await new Promise((resolve) => {
       let text = "";
       const req = https.get(`${lanHttps}/api/table/stream`, { headers: { Cookie: pc }, rejectUnauthorized: false, agent: false }, (res) => {
