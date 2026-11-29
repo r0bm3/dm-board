@@ -344,7 +344,8 @@ made it itself and no authority vouches for it. Choose **Advanced** and continue
 (Firefox: **Accept the Risk and Continue**; Chrome: **Proceed to 127.0.0.1**). Firefox
 remembers that; Chrome asks again from time to time. The certificate for this address
 is separate from the one other devices see and lasts 825 days, so the exception is not
-lost when the computer's network address changes.
+lost when the computer's network address changes. If you supply a certificate of your
+own (`DMBOARD_TLS_CERT`), that one is used here too.
 
 Plain HTTP still exists on `127.0.0.1` for two things only. A browser that opens
 `http://127.0.0.1:8420/` is sent on to the HTTPS address, which is how the launcher

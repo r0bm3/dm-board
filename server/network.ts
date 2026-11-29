@@ -171,7 +171,7 @@ export function installAccessControl(app: Express) {
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (isTls(req)) return next();
     const local = isLoopbackAddress(req.socket.localAddress);
-    if (!(local ? state.tlsLocal : state.tls)) return next();
+    if (!(local ? localTls() : state.tls)) return next();
     const read = req.method === "GET" || req.method === "HEAD";
     const page = read && !req.path.startsWith("/api/") && /text\/html/i.test(String(req.headers.accept ?? ""));
     if (isLoopbackAddress(req.socket.remoteAddress) && !page) return next();
@@ -208,7 +208,7 @@ export function installAccessControl(app: Express) {
 
   app.get("/api/access", (req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    res.json({ required: POLICY !== "open", authorized: isAuthorized(req), role: roleOf(req), local: isLocalClient(req), secure: isTls(req) || isLocalClient(req), https: state.tls !== null || state.tlsLocal !== null });
+    res.json({ required: POLICY !== "open", authorized: isAuthorized(req), role: roleOf(req), local: isLocalClient(req), secure: isTls(req) || isLocalClient(req), https: state.tls !== null || localTls() !== null });
   });
 
   app.post("/api/access/login", (req, res) => {
@@ -419,6 +419,9 @@ function wantLan() {
   return PRODUCTION && storage.getSetting<boolean>("network.lan") === true;
 }
 
+/** What a connection to 127.0.0.1 is given: the certificate for this machine, or your own when one is set. */
+const localTls = (): https.Server | null => state.tlsLocal ?? state.tls?.server ?? null;
+
 /** Hands each new connection to the HTTPS or the HTTP server depending on its first byte. */
 function createListener() {
   return net.createServer((socket) => {
@@ -432,7 +435,7 @@ function createListener() {
       socket.setTimeout(0);
       socket.removeListener("error", onError);
       const encrypted = first[0] === 0x16; // TLS handshake record
-      const secure = isLoopbackAddress(socket.localAddress) && state.tlsLocal ? state.tlsLocal : state.tls?.server ?? null;
+      const secure = isLoopbackAddress(socket.localAddress) ? localTls() : state.tls?.server ?? null;
       const target: net.Server | null = encrypted ? secure : state.http;
       if (!target) { socket.destroy(); return; }
       socket.unshift(first);
@@ -485,7 +488,7 @@ async function setLan(lan: boolean) {
 
 function announce() {
   console.log(`serving on ${state.host}:${PORT}`);
-  if (state.tlsLocal) console.log(`this machine: https://127.0.0.1:${PORT}/`);
+  if (localTls()) console.log(`this machine: https://127.0.0.1:${PORT}/`);
   if (!state.lan) return;
   const scheme = state.tls ? "https" : "http";
   if (state.tls && named) console.log(`other devices: https://${named.domain}:${PORT}/ (trusted certificate)`);
@@ -496,8 +499,15 @@ function announce() {
 
 export async function startListening(httpServer: http.Server, app: Express) {
   state.http = httpServer; state.app = app;
-  try { state.tlsLocal = loadLocalTls(app); }
-  catch (e: any) { console.error(`HTTPS on this machine is off: ${e?.message ?? e}`); state.tlsLocal = null; }
+  // A certificate of your own is used for every connection, this machine's included.
+  if (process.env.DMBOARD_TLS_CERT && process.env.DMBOARD_TLS_KEY) {
+    try { state.tls = loadTls(app); }
+    catch (e: any) { console.error(`the certificate in DMBOARD_TLS_CERT could not be used: ${e?.message ?? e}`); }
+  }
+  if (!state.tls) {
+    try { state.tlsLocal = loadLocalTls(app); }
+    catch (e: any) { console.error(`HTTPS on this machine is off: ${e?.message ?? e}`); state.tlsLocal = null; }
+  }
   try {
     await bind(wantLan());
   } catch (err: any) {
@@ -527,7 +537,7 @@ function networkInfo(req: Request) {
     port: PORT,
     policy: POLICY,
     hostname: os.hostname(),
-    localUrl: `${state.tlsLocal ? "https" : "http"}://127.0.0.1:${PORT}/`,
+    localUrl: `${localTls() ? "https" : "http"}://127.0.0.1:${PORT}/`,
     urls: base.map((b) => `${b}/`),
     code,
     joinUrls: base.map((b) => (code ? `${b}/join${q}` : `${b}/`)),
