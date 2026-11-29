@@ -1180,6 +1180,13 @@ any error the server reported.
 
 ## Sounds and credits
 
+The **Donate** button in the sidebar (the heart in the header on a phone) links to
+[Kevin MacLeod's donation page](https://incompetech.com/donate.html), who wrote the
+bundled music, and to the
+[Legends of Avantris YouTube channel](https://www.youtube.com/@LegendsofAvantris), the
+makers of The Crooked Moon. DM Board itself takes no donations and is not affiliated
+with either.
+
 The bundled pack contains 62 files:
 
 - 16 music tracks by Kevin MacLeod (incompetech.com), licensed under

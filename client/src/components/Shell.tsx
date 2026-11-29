@@ -5,6 +5,7 @@ import { GlobalSearch } from "@/components/Compendium";
 import { SessionClock } from "@/components/Timers";
 import { NowPlaying, OutputPicker } from "@/components/Sounds";
 import { openPlayerScreen } from "@/pages/Maps";
+import { Donate } from "@/components/Donate";
 import { useEffect } from "react";
 import { useStore } from "@/state/store";
 import { useTable } from "@/lib/table";
@@ -63,7 +64,8 @@ export function Shell({ children }: { children: ReactNode }) {
             </Link>
           ))}
         </nav>
-        <div className="p-2">
+        <div className="flex flex-col gap-2 p-2">
+          <Donate />
           <button onClick={openPlayerScreen} className="flex w-full items-center gap-2.5 rounded-md border border-border px-3 py-2 text-sm text-muted-foreground hover-elevate" data-testid="nav-player-screen"><Tv className="h-4 w-4" />Open table display</button>
         </div>
       </aside>
@@ -76,6 +78,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <div className="hidden sm:block"><SessionClock /></div>
             <NowPlaying />
             <OutputPicker />
+            <div className="md:hidden"><Donate compact /></div>
           </div>
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto p-3 pb-20 md:p-4 md:pb-4">{children}</main>
