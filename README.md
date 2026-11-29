@@ -11,11 +11,11 @@ can run on one machine while laptops, tablets and a TV on your network use it.
 
 DM Board is free software under the GNU General Public License, version 3 or later.
 
-> ## This project was vibe coded
+> ## Notice and Disclaimer
 >
 > This repository heavily used an AI agent (Perplexity Computer) to write code,
 > I described what I wanted and tried the out the result; I've writen some of 
-> code and reviewed most of it.
+> the code and personally reviewed most of it.
 >
 > What that means for you:
 >
