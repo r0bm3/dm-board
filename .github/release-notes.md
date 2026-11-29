@@ -46,6 +46,7 @@ for the full guide.
   drop-down menus, check boxes and text fields. Changes apply at the next start and
   can only be made on the machine that runs DM Board.
 - Screenshots of each feature in the README.
+- 1.3.0 was tagged but never published; this is the first release with these changes.
 - From 1.2.0: optional trusted certificate from Let's Encrypt. From 1.1.0: server and
   browser on the same machine or on separate machines, Firefox first with Google
   Chrome supported, GPL-3.0-or-later.

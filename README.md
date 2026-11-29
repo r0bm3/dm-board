@@ -53,7 +53,7 @@ DM Board is free software under the GNU General Public License, version 3 or lat
 
 ## A quick tour
 
-The screenshots show version 1.3.0 in Chromium with made-up characters and a map drawn
+The screenshots were taken in Chromium with made-up characters and a map drawn
 for this page.
 
 **Dashboard.** The soundboard, dice, random events and timers of the current scene on
