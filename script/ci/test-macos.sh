@@ -46,6 +46,13 @@ check "Info.plist is valid" "plutil -lint '$APP/Contents/Info.plist' >/dev/null"
 echo "    Gatekeeper's verdict on the unsigned app (a rejection is expected):"
 spctl --assess --type execute -vv "$APP" 2>&1 | sed 's/^/      /'
 
+# The runner's own browsers were installed by a script and still carry the download
+# flag, so macOS would stop to ask about Firefox itself. A person's browser has been
+# opened before; put the runner's in the same state.
+for b in Firefox "Google Chrome"; do
+  [ -d "/Applications/$b.app" ] && { xattr -dr com.apple.quarantine "/Applications/$b.app" 2>/dev/null || sudo xattr -dr com.apple.quarantine "/Applications/$b.app" 2>/dev/null; }
+done
+
 echo "first launch"
 # The documented step for an unsigned download; without it macOS shows the Open Anyway prompt.
 xattr -cr "$APP"
@@ -64,9 +71,11 @@ check "running natively ($("$rt/node" -p process.arch 2>/dev/null))" "[ \"\$('$r
 check "dashboard page served" "curl -fsS http://127.0.0.1:8420/ | grep -qi '<div id=\"root\"'"
 check "database answers (search)" "[ \"\$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:8420/api/compendium/suggest?q=gob')\" = 200 ]"
 check "a bundled sound is served" "[ \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8420/packs/folk-horror/bell.mp3)\" = 200 ]"
+# The launcher gives the browser up to four seconds before it writes this line.
+for i in $(seq 20); do grep -q '\[launcher\] opened http://127.0.0.1:8420/' "$LOG" && break; sleep 1; done
 grep '\[launcher\]' "$LOG" | sed 's/^/    /'
 check "launcher opened a browser" "grep -q '\[launcher\] opened http://127.0.0.1:8420/' '$LOG'"
-sleep 6; shot dashboard
+sleep 15; shot dashboard
 echo "    browsers running: $(pgrep -lf -i 'firefox|Google Chrome' | awk '{print $2}' | sort -u | tr '\n' ' ')"
 
 echo "second launch"
