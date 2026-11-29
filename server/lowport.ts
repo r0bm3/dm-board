@@ -54,7 +54,7 @@ const lastLine = (s: string) => s.trim().split(/\r?\n/).pop()?.slice(0, 200) || 
 /** Runs the privileged part. null when it was done or there was nothing to do, otherwise why not. */
 async function elevate(): Promise<string | null> {
   if (process.platform === "linux") {
-    const cmd = [...(FLATPAK ? ["flatpak-spawn", "--host"] : []), ...(SUDO ? ["sudo", "-n"] : ["pkexec"]), "/bin/sh", "-c", LINUX];
+    const cmd = [...(FLATPAK ? ["flatpak-spawn", "--host", "--directory=/"] : []), ...(SUDO ? ["sudo", "-n"] : ["pkexec"]), "/bin/sh", "-c", LINUX];
     const r = await run(cmd[0], cmd.slice(1));
     if (r.code === 0) return null;
     if (FLATPAK && /portal|org\.freedesktop\.Flatpak|ServiceUnknown|AccessDenied|not allowed/i.test(r.out)) {
