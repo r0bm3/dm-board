@@ -271,9 +271,10 @@ export function SceneBoard({ compact }: { compact?: boolean }) {
   const vol = (ref: string) => scene?.vol?.[ref] ?? 1;
 
   const stopKind = (refs: string[], except?: string) => playing.forEach((k) => { if (k !== except && refs.includes(k)) audio.stop(k); });
+  const isBed = (k: string) => !!resolve(k, files)?.loop || !!scene?.music.includes(k) || !!scene?.ambience.includes(k);
   const startScene = (sc: Scene) => {
-    // fade out every loop that isn't part of the new scene's autoplay, then start the scene's beds
-    playing.forEach((k) => { const r = resolve(k, files); if (r?.loop && !sc.autoplay.includes(k)) audio.stop(k); });
+    // fade out what the scene being left was playing (loops, and its music and ambience even when they are one-shots), then start the new scene's beds
+    playing.forEach((k) => { if (!sc.autoplay.includes(k) && isBed(k)) audio.stop(k); });
     sc.autoplay.forEach((r) => { if (!audio.isPlaying(r)) startRef(r, files, sc.vol?.[r] ?? 1, 2000); });
   };
   const selectScene = (id: string) => {
@@ -281,7 +282,9 @@ export function SceneBoard({ compact }: { compact?: boolean }) {
     save({ ...state, activeScene: id });
     if (autoStart && !editing) startScene(sc);
   };
-  const stopScene = () => playing.forEach((k) => { if (resolve(k, files)?.loop) audio.stop(k); });
+  const stopScene = () => playing.forEach((k) => { if (isBed(k)) audio.stop(k); });
+  // Sounds that are playing but have no button in this scene (left over from another scene, the library or a timer)
+  const strays = scene ? playing.filter((k) => !scene.music.includes(k) && !scene.ambience.includes(k) && !scene.triggers.includes(k)) : [];
 
   // number keys fire this scene's triggers
   useEffect(() => {
@@ -378,6 +381,16 @@ export function SceneBoard({ compact }: { compact?: boolean }) {
           </div>
         )}
       </div>
+      {strays.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground" data-testid="row-also-playing">
+          <span>Also playing:</span>
+          {strays.map((k) => (
+            <button key={k} onClick={() => audio.stop(k, true)} className="hover-elevate flex items-center gap-1 rounded-full border border-primary/60 bg-primary/15 px-2 py-0.5 text-foreground" aria-label={`Stop ${resolve(k, files)?.name ?? k}`} data-testid={`button-stop-stray-${k}`}>
+              {resolve(k, files)?.name ?? k}<X className="h-3 w-3" />
+            </button>
+          ))}
+        </div>
+      )}
 
       {editing && !compact ? (
         <div className="grid gap-2 rounded-md border border-border bg-background/40 p-3 sm:grid-cols-[1fr_1fr_auto]">

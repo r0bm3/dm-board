@@ -126,18 +126,22 @@ class AudioEngine {
     start();
   }
 
-  /** Smoothly ramp an element towards (_vol * master * k) */
+  /**
+   * Smoothly ramp an element towards (_vol * master * k). One ramp per element, driven by a
+   * timer rather than animation frames, so a fade still finishes while the window is hidden.
+   */
   private ramp(el: HTMLAudioElement, from: number, to: number, ms: number, done?: () => void) {
+    clearInterval((el as any)._ramp);
     const t0 = performance.now();
     (el as any)._fade = from;
-    const step = () => {
+    const id = setInterval(() => {
       const k = Math.min(1, (performance.now() - t0) / Math.max(1, ms));
       const f = from + (to - from) * k;
       (el as any)._fade = f;
       el.volume = Math.max(0, Math.min(1, ((el as any)._vol ?? 1) * this.masterVolume * f));
-      if (k < 1) requestAnimationFrame(step); else done?.();
-    };
-    requestAnimationFrame(step);
+      if (k >= 1) { clearInterval(id); done?.(); }
+    }, 25);
+    (el as any)._ramp = id;
   }
 
   playFile(key: string, name: string, url: string, loop: boolean, vol = 1, opts: { fadeIn?: number; fadeOut?: number } = {}) {
@@ -150,16 +154,18 @@ class AudioEngine {
     (el as any)._vol = vol;
     (el as any)._key = key;
     el.volume = opts.fadeIn ? 0 : Math.min(1, vol * this.masterVolume);
+    if (opts.fadeIn) (el as any)._fade = 0;
     this.fileEls.add(el);
     if (this.sinkId) this.applySink(el);
     const fadeOut = opts.fadeOut ?? (loop ? 900 : 0);
     const cleanup = (now?: boolean) => {
-      const kill = () => { el.pause(); el.removeAttribute("src"); el.load(); this.fileEls.delete(el); };
+      const kill = () => { clearInterval((el as any)._ramp); el.pause(); el.removeAttribute("src"); el.load(); this.fileEls.delete(el); };
+      (el as any)._stopping = true;
       if (!now && fadeOut && !el.paused) this.ramp(el, (el as any)._fade ?? 1, 0, fadeOut, kill); else kill();
     };
     const entry = this.register(key, name, loop, cleanup, vol);
     el.addEventListener("ended", () => entry.stop());
-    el.play().then(() => { if (opts.fadeIn) this.ramp(el, 0, 1, opts.fadeIn); }).catch((e) => { console.warn(e); entry.stop(); });
+    el.play().then(() => { if (opts.fadeIn && !(el as any)._stopping) this.ramp(el, 0, 1, opts.fadeIn); }).catch((e) => { console.warn(e); entry.stop(); });
     return el;
   }
 

@@ -64,6 +64,8 @@ DM Board is free software under the GNU General Public License, version 3 or lat
 - One loop at a time. Starting a music or ambience loop ends the loop that was
   playing; a scene's start button still starts that scene's set together. One-shots
   play over the loop. Pressing a button that is playing stops that sound at once.
+  Anything still playing that has no button in the current scene is listed under
+  **Also playing**, where one click stops it.
 - A ready-made campaign for *The Crooked Moon* with 18 scenes, from the Ghostlight
   Express to Moonfall, plus a drop-in combat scene.
 - Upload your own audio. It appears in the library and can be added to any scene.
