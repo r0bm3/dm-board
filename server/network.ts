@@ -15,9 +15,11 @@ import https from "node:https";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import tls from "node:tls";
 import type { Express, Request, Response, NextFunction } from "express";
 import selfsigned from "selfsigned";
 import { storage } from "./storage";
+import { acmeCertificate, acmeStatus, check as checkCertificate, clearAcmeConfig, saveAcmeConfig, startAcme } from "./acme";
 import { DATA_DIR, PRODUCTION, isLoopbackAddress, isLoopbackHostName, reachableAddresses } from "./platform";
 
 // ---------------------------------------------------------------- settings
@@ -208,6 +210,22 @@ export function installAccessControl(app: Express) {
     storage.setSetting("access.sessions", keep);
     res.json(networkInfo(req));
   });
+
+  // A certificate from Let's Encrypt for a public name (see acme.ts).
+  startAcme(app, refreshNamedCertificate);
+  app.put("/api/network/acme", (req, res) => {
+    try { saveAcmeConfig(req.body ?? {}); res.json(networkInfo(req)); }
+    catch (e: any) { res.status(400).json({ message: e?.message ?? String(e) }); }
+  });
+  app.post("/api/network/acme/request", (req, res) => {
+    if (!acmeStatus().configured) return res.status(400).json({ message: "Set up a name first." });
+    void checkCertificate(true);
+    res.json(networkInfo(req));
+  });
+  app.delete("/api/network/acme", (req, res) => {
+    try { clearAcmeConfig(); res.json(networkInfo(req)); }
+    catch (e: any) { res.status(400).json({ message: e?.message ?? String(e) }); }
+  });
 }
 
 // ---------------------------------------------------------------- HTTPS certificate
@@ -244,6 +262,23 @@ function generateCert(want: { dns: string[]; ips: string[] }) {
   return { key: pems.private, cert: pems.cert };
 }
 
+// Connections that ask for the Let's Encrypt name get that certificate; everything else,
+// including connections by numeric address, gets the machine's own.
+let named: { domain: string; context: tls.SecureContext; fingerprint: string } | null = null;
+function refreshNamedCertificate() {
+  const c = acmeCertificate();
+  if (!c) { named = null; return; }
+  if (named?.fingerprint === c.fingerprint) return;
+  try { named = { domain: c.domain, context: tls.createSecureContext({ key: c.key, cert: c.cert }), fingerprint: c.fingerprint }; }
+  catch (e: any) { console.error(`certificate: the stored certificate for ${c.domain} cannot be used: ${e?.message ?? e}`); named = null; }
+}
+
+function describeCert(cert: string) {
+  const x = new crypto.X509Certificate(cert);
+  const names = (x.subjectAltName ?? "").split(",").map((s) => s.trim().replace(/^(DNS|IP Address):/, "")).filter(Boolean);
+  return { fingerprint: x.fingerprint256, expires: new Date(x.validTo).toISOString(), names };
+}
+
 /** Uses DMBOARD_TLS_CERT/KEY when given, otherwise a certificate made here for this machine's addresses. */
 function loadTls(app: Express): Tls | null {
   if (TLS_MODE === "off") return null;
@@ -266,10 +301,29 @@ function loadTls(app: Express): Tls | null {
       console.log(`made a new HTTPS certificate for ${[...want.dns, ...want.ips].join(", ")}`);
     }
   }
-  const x = new crypto.X509Certificate(cert);
-  const server = https.createServer({ key, cert }, app);
-  const names = (x.subjectAltName ?? "").split(",").map((s) => s.trim().replace(/^(DNS|IP Address):/, "")).filter(Boolean);
-  return { server, selfSigned, fingerprint: x.fingerprint256, expires: new Date(x.validTo).toISOString(), names };
+  refreshNamedCertificate();
+  const server = https.createServer({
+    key, cert,
+    SNICallback: (name, cb) => cb(null, named && name.toLowerCase() === named.domain ? named.context : undefined),
+  }, app);
+  const loaded: Tls = { server, selfSigned, ...describeCert(cert) };
+  if (customCert && customKey) {
+    // certbot, acme.sh and the like replace these files on renewal: pick the new ones up without a restart.
+    let timer: NodeJS.Timeout | undefined;
+    const reload = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        try {
+          const c = fs.readFileSync(customCert, "utf8"), k = fs.readFileSync(customKey, "utf8");
+          server.setSecureContext({ key: k, cert: c });
+          Object.assign(loaded, describeCert(c));
+          console.log(`certificate: reloaded ${customCert}`);
+        } catch (e: any) { console.error(`certificate: ${customCert} changed but could not be loaded: ${e?.message ?? e}`); }
+      }, 2000);
+    };
+    for (const f of [customCert, customKey]) fs.watchFile(f, { interval: 10000, persistent: false }, reload);
+  }
+  return loaded;
 }
 
 // ---------------------------------------------------------------- listening
@@ -346,6 +400,7 @@ function announce() {
   console.log(`serving on ${state.host}:${PORT}`);
   if (!state.lan) return;
   const scheme = state.tls ? "https" : "http";
+  if (state.tls && named) console.log(`other devices: https://${named.domain}:${PORT}/ (trusted certificate)`);
   for (const a of reachableAddresses()) console.log(`other devices: ${scheme}://${a}:${PORT}/`);
   if (POLICY !== "open") console.log(`access code for other devices: ${accessCode()}`);
   else console.log("warning: DMBOARD_ACCESS=open, so anyone who can reach this address can use the board");
@@ -370,6 +425,8 @@ function networkInfo(req: Request) {
   const addrs = state.lan ? reachableAddresses() : [];
   const scheme = state.tls ? "https" : "http";
   const base = addrs.map((a) => `${scheme}://${a}:${PORT}`);
+  // The name with the trusted certificate goes first: that is the address to hand out.
+  if (state.lan && state.tls && named) base.unshift(`https://${named.domain}:${PORT}`);
   const code = POLICY === "open" ? null : accessCode();
   const q = code ? `?code=${encodeURIComponent(code)}` : "";
   return {
@@ -386,6 +443,8 @@ function networkInfo(req: Request) {
     joinUrls: base.map((b) => (code ? `${b}/join${q}` : `${b}/`)),
     playerUrls: base.map((b) => (code ? `${b}/join${q}&to=player` : `${b}/#/player`)),
     tls: state.tls ? { selfSigned: state.tls.selfSigned, fingerprint: state.tls.fingerprint, expires: state.tls.expires, names: state.tls.names } : null,
+    namedCertificate: state.tls && named ? named.domain : null,
+    acme: acmeStatus(),
     devices: sessions().length,
     client: { local: isLocalClient(req), address: (req.socket.remoteAddress ?? "").replace(/^::ffff:/i, ""), secure: isTls(req) || isLocalClient(req) },
   };

@@ -100,6 +100,11 @@ Write-Host "full server check with the shipped runtime (same machine and separat
 $checkExit = $LASTEXITCODE
 Check "server check passed" { $checkExit -eq 0 }
 
+Write-Host "Let's Encrypt option with the shipped runtime, against the Pebble test server"
+& (Join-Path $dir "runtime\node.exe") script\desktop\acme-check.mjs --entry (Join-Path $dir "app\dist\index.cjs") --binding (Join-Path $dir "runtime\better_sqlite3.node")
+$acmeExit = $LASTEXITCODE
+Check "certificate check passed" { $acmeExit -eq 0 }
+
 Write-Host "upgrade over a running copy"
 Check "app starts again" { (Run $exe $null 120) -eq 0 -and (Health) }
 Check "installer replaces it while it runs" { (Run $Setup @("/S") 300) -eq 0 }

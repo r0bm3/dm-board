@@ -116,6 +116,10 @@ echo "full server check with the shipped runtime (same machine and separate mach
 "$rt/node" script/desktop/server-check.mjs --entry "$APP/Contents/Resources/app/dist/index.cjs" --binding "$rt/better_sqlite3.node"
 check "server check passed" "[ $? = 0 ]"
 
+echo "Let's Encrypt option with the shipped runtime, against the Pebble test server"
+"$rt/node" script/desktop/acme-check.mjs --entry "$APP/Contents/Resources/app/dist/index.cjs" --binding "$rt/better_sqlite3.node"
+check "certificate check passed" "[ $? = 0 ]"
+
 echo "Finder window of the disk image"
 xattr -d com.apple.quarantine "$DMG" 2>/dev/null
 open "$DMG" && sleep 8 && shot dmg-window

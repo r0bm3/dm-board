@@ -6,7 +6,10 @@
 # The bundle is universal: it carries the official Node.js runtime and the SQLite
 # module for both Apple Silicon and Intel, and picks one at launch.
 #
-# Runs on Linux (no root needed). Tools, looked up on PATH or via the variables:
+# On a Mac it uses what macOS and the Xcode Command Line Tools provide (clang, codesign,
+# hdiutil); script/macos/build-on-mac.sh is the one-step way to run it there.
+#
+# On Linux (no root needed) it uses these tools, looked up on PATH or via the variables:
 #   node, npm, python3, curl, tar
 #   ZIG         zig compiler for the native launcher stub   (pip install ziglang)
 #   RCODESIGN   ad hoc signs the bundle                      (apple-codesign release)
@@ -34,6 +37,9 @@ RCODESIGN="${RCODESIGN:-rcodesign}"
 MKFS_HFSPLUS="${MKFS_HFSPLUS:-mkfs.hfsplus}"
 HFSPLUS="${HFSPLUS:-hfsplus}"
 DMG="${DMG:-dmg}"
+
+MAC=0; [ "$(uname -s)" = Darwin ] && MAC=1
+command -v sha256sum >/dev/null || sha256sum() { shasum -a 256 "$@"; }
 
 step() { printf '\n== %s\n' "$*"; }
 
@@ -100,9 +106,13 @@ cp "$SRC/AppIcon.icns" "$RES/AppIcon.icns"
 printf '%s\n' "$VERSION" > "$RES/VERSION"
 
 # Native stub as the main executable (a script there makes Apple Silicon ask for Rosetta).
-$ZIG cc -target aarch64-macos.11.0 -Os -o "$WORK/stub-arm64" "$SRC/launcher.c"
-$ZIG cc -target x86_64-macos.10.15 -Os -o "$WORK/stub-x64" "$SRC/launcher.c"
-python3 "$SRC/macho.py" fat "$APP/Contents/MacOS/$APP_NAME" "$WORK/stub-arm64" "$WORK/stub-x64"
+if [ "$MAC" = 1 ]; then
+  xcrun clang -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -Os -o "$APP/Contents/MacOS/$APP_NAME" "$SRC/launcher.c"
+else
+  $ZIG cc -target aarch64-macos.11.0 -Os -o "$WORK/stub-arm64" "$SRC/launcher.c"
+  $ZIG cc -target x86_64-macos.10.15 -Os -o "$WORK/stub-x64" "$SRC/launcher.c"
+  python3 "$SRC/macho.py" fat "$APP/Contents/MacOS/$APP_NAME" "$WORK/stub-arm64" "$WORK/stub-x64"
+fi
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -137,25 +147,37 @@ chmod 755 "$APP/Contents/MacOS/$APP_NAME" "$RES/launch.sh"
 step "Signing (ad hoc)"
 # Seals the bundle so macOS reports an unverified developer instead of a damaged app.
 # Not a Developer ID signature and not notarized: Gatekeeper still asks on first launch.
-$RCODESIGN sign "$APP" 2>&1 | sed 's/^/  /'
+if [ "$MAC" = 1 ]; then codesign --force --sign - "$APP" 2>&1 | sed 's/^/  /'
+else $RCODESIGN sign "$APP" 2>&1 | sed 's/^/  /'; fi
 
 step "Checking the bundle"
 python3 -c "import plistlib,sys; p=plistlib.load(open(sys.argv[1],'rb')); print('Info.plist ok:', p['CFBundleIdentifier'], p['CFBundleShortVersionString'])" "$APP/Contents/Info.plist"
 bash -n "$RES/launch.sh"
-python3 "$SRC/macho.py" bundle "$APP"
+if [ "$MAC" = 1 ]; then codesign --verify --strict --verbose=2 "$APP" && lipo -archs "$APP/Contents/MacOS/$APP_NAME"
+else python3 "$SRC/macho.py" bundle "$APP"; fi
 
 step "Building the disk image"
-python3 "$SRC/dsstore.py" "$STAGE/.DS_Store" "$APP_NAME.app"
-IMG="$WORK/dmboard.hfs"
-rm -f "$IMG" "$DMG_OUT"
-size_mb=$(( $(du -sm "$STAGE" | cut -f1) * 104 / 100 + 24 ))
-truncate -s "${size_mb}M" "$IMG"
-"$MKFS_HFSPLUS" -v "$APP_NAME" "$IMG" >/dev/null
-"$HFSPLUS" --special-modes no "$IMG" addall "$STAGE" / >/dev/null
-"$HFSPLUS" "$IMG" symlink /Applications /Applications
-python3 "$SRC/dsstore.py" --open-on-mount "$IMG"
-"$DMG" build "$IMG" "$DMG_OUT" >/dev/null
-rm -f "$IMG"
+rm -f "$DMG_OUT"
+if [ "$MAC" = 1 ]; then
+  # The window layout is the same file dsstore.py writes, kept in the repository so that
+  # a Mac needs no extra Python module.
+  cp "$SRC/dmg.DS_Store" "$STAGE/.DS_Store"
+  ln -s /Applications "$STAGE/Applications"
+  hdiutil create -quiet -volname "$APP_NAME" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG_OUT"
+  rm -f "$STAGE/Applications" "$STAGE/.DS_Store"
+else
+  python3 "$SRC/dsstore.py" "$STAGE/.DS_Store" "$APP_NAME.app"
+  IMG="$WORK/dmboard.hfs"
+  rm -f "$IMG"
+  size_mb=$(( $(du -sm "$STAGE" | cut -f1) * 104 / 100 + 24 ))
+  truncate -s "${size_mb}M" "$IMG"
+  "$MKFS_HFSPLUS" -v "$APP_NAME" "$IMG" >/dev/null
+  "$HFSPLUS" --special-modes no "$IMG" addall "$STAGE" / >/dev/null
+  "$HFSPLUS" "$IMG" symlink /Applications /Applications
+  python3 "$SRC/dsstore.py" --open-on-mount "$IMG"
+  "$DMG" build "$IMG" "$DMG_OUT" >/dev/null
+  rm -f "$IMG"
+fi
 
 step "Done"
 ls -lh "$DMG_OUT"

@@ -22,13 +22,15 @@ mkdir -p "$DATA" "$LOGDIR"
 #   DMBOARD_BROWSER=auto         auto | firefox | chrome | default | none | a bundle id
 #   DMBOARD_SERVER=              address of a DM Board on another machine: this Mac is then
 #                                a client only and starts no server (https://192.168.1.20:8420)
-#   DMBOARD_ACCESS, DMBOARD_TLS, DMBOARD_TLS_CERT, DMBOARD_TLS_KEY are passed to the server
+#   DMBOARD_ACCESS, DMBOARD_TLS, DMBOARD_TLS_CERT, DMBOARD_TLS_KEY and DMBOARD_ACME_* are
+#   passed to the server
 DMBOARD_PORT=8420
 DMBOARD_HOST=127.0.0.1
 DMBOARD_BROWSER=auto
 DMBOARD_SERVER=
 [ -f "$DATA/config.env" ] && . "$DATA/config.env"
 export DMBOARD_ACCESS DMBOARD_TLS DMBOARD_TLS_CERT DMBOARD_TLS_KEY
+export DMBOARD_ACME_DOMAIN DMBOARD_ACME_EMAIL DMBOARD_ACME_AGREE_TOS DMBOARD_ACME_CHALLENGE DMBOARD_ACME_DNS_TOKEN DMBOARD_ACME_DIRECTORY DMBOARD_ACME_SET_ADDRESS DMBOARD_ACME_HTTP_PORT
 
 say() { echo "$(date '+%Y-%m-%d %H:%M:%S') [launcher] $*" >>"$LOG"; }
 

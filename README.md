@@ -285,6 +285,82 @@ are then written to the log each time the server starts.
   when asked. On Linux with `ufw` enabled: `sudo ufw allow 8420/tcp`.
 - This is meant for a home network. Do not forward the port to the internet.
 
+### A trusted certificate from Let's Encrypt
+
+The certificate DM Board makes for itself encrypts the connection, but every browser
+warns about it once. [Let's Encrypt](https://letsencrypt.org/) issues certificates that
+browsers trust, free of charge, and DM Board can request and renew one by itself. This is
+optional: without it everything works as described above.
+
+**What it needs: a public domain name.** Let's Encrypt
+[does not issue certificates for `localhost`](https://letsencrypt.org/docs/certificates-for-localhost/)
+or for private addresses such as `192.168.1.20`. The name may point at a private
+address, though, so a board that is only reachable inside your home network can still
+have a trusted certificate. You prove the name is yours in one of three ways
+([challenge types](https://letsencrypt.org/docs/challenge-types/)):
+
+| Proof | Needs | Board reachable from the internet? |
+| --- | --- | --- |
+| **DuckDNS record** | A free name from [duckdns.org](https://www.duckdns.org/) and the token from your DuckDNS page | No. Recommended for a home network |
+| **Cloudflare DNS record** | Your own domain on Cloudflare and an API token with the Zone / DNS / Edit permission | No |
+| **File on port 80** | Any domain name that leads to your router, and port 80 forwarded to the server | Yes |
+
+**Set it up with DuckDNS**
+
+1. Sign in at duckdns.org, add a name (for example `myboard`), and copy your token.
+2. In DM Board on the server, open **Settings**, **Other devices**, switch network
+   access on, and open **Trusted certificate from Let's Encrypt**.
+3. Enter `myboard.duckdns.org`, choose **DuckDNS record**, paste the token, leave
+   **Point the name at this computer's network address** ticked, agree to the
+   Let's Encrypt Subscriber Agreement, and choose **Save and request**.
+4. After a minute or two the panel shows the certificate and the address list starts
+   with `https://myboard.duckdns.org:8420/`. Open that on other devices: no warning.
+
+The same settings can go in `config.env` instead; see [Configuration](#configuration).
+
+**What to know**
+
+- **Use the name, not the number.** The trusted certificate only matches the name.
+  Connections by numeric address keep working and keep using the self-made
+  certificate, warning included.
+- **Renewal is automatic** while DM Board is running. It checks at start and every
+  twelve hours, and renews once two thirds of the certificate's lifetime have passed.
+  Let's Encrypt certificates last 90 days today and are
+  [being shortened to 45 days by 2028](https://letsencrypt.org/2025/12/02/from-90-to-45).
+  A board that stays switched off for longer than the remaining lifetime requests a new
+  certificate at its next start and uses the self-made one until that arrives.
+- **If a request fails** the reason is shown in the panel and in the log, the previous
+  certificate (or the self-made one) stays in use, and nothing is retried automatically
+  for an hour. Let's Encrypt allows
+  [5 failed validations per name per hour and 5 certificates for the same name per week](https://letsencrypt.org/docs/rate-limits/).
+  To try your settings without touching those limits, choose **Let's Encrypt test
+  service** first: it issues
+  [certificates browsers do not trust](https://letsencrypt.org/docs/staging-environment/),
+  which is enough to see whether the proof works.
+- **Keep the server's address stable.** With DuckDNS the name is pointed at the server's
+  current network address at each start and every twelve hours. Reserving the address
+  for the server in your router avoids a gap after it changes.
+- **Routers with DNS rebind protection** (FRITZ!Box, OpenWrt, pfSense and others) refuse
+  public names that lead to an address inside the network. If the name does not open,
+  add an exception for it in the router, or use the numeric address.
+- **The name becomes public.** Every publicly trusted certificate is recorded in public
+  Certificate Transparency logs, so `myboard.duckdns.org` can be looked up by anyone.
+  The address it points at is private and not reachable from outside.
+- **The token is stored unencrypted**, in `data.db` when entered in Settings or in
+  `config.env`. A DuckDNS token can change every name in that DuckDNS account; a
+  Cloudflare token should be limited to the one zone.
+- **Port 80 proof.** Let's Encrypt fetches a file from `http://<name>/` on port 80,
+  from the internet. DM Board answers on port 80 if it may open it, and on its own
+  port as well, so forwarding the router's port 80 to port 8420 on the server is
+  enough. That forward exposes the board's plain HTTP port to the internet, protected
+  only by the access code; prefer a DNS proof, or remove the forward once the
+  certificate is issued and add it again for renewals. On Linux, ports below 1024 need
+  extra rights, and the Flatpak cannot open them at all.
+- **Other DNS providers.** Run any ACME client (certbot, acme.sh, lego) yourself and
+  point `DMBOARD_TLS_CERT` and `DMBOARD_TLS_KEY` at the files it writes. DM Board
+  reloads them within seconds of a renewal, without a restart.
+- One name per certificate; wildcard names are not supported.
+
 ### A machine that is only a client
 
 On a computer that should open somebody else's board instead of starting its own,
@@ -431,6 +507,17 @@ DMBOARD_TLS=auto        # auto: HTTPS for other devices with a self-made certifi
                         # off:  plain HTTP only, for use behind a reverse proxy
 DMBOARD_TLS_CERT=       # path to your own certificate (PEM), with DMBOARD_TLS_KEY
 DMBOARD_TLS_KEY=        # path to its private key (PEM)
+
+# A trusted certificate from Let's Encrypt (optional, see the section of that name).
+# Settings made here cannot be changed in the Settings screen.
+DMBOARD_ACME_DOMAIN=            # public name, for example myboard.duckdns.org
+DMBOARD_ACME_CHALLENGE=         # duckdns | cloudflare | http
+DMBOARD_ACME_DNS_TOKEN=         # DuckDNS token or Cloudflare API token
+DMBOARD_ACME_AGREE_TOS=         # yes: you agree to the Let's Encrypt Subscriber Agreement
+DMBOARD_ACME_EMAIL=             # optional, for the Let's Encrypt account
+DMBOARD_ACME_SET_ADDRESS=       # yes: point a DuckDNS name at this machine's network address
+DMBOARD_ACME_DIRECTORY=production   # production | staging | https:// address of another ACME service
+DMBOARD_ACME_HTTP_PORT=80       # port opened for the http proof
 ```
 
 Port 8420 is used because 5000 and 7000 are taken by AirPlay Receiver on macOS.
@@ -460,9 +547,14 @@ a new address. Give the server a fixed address in your router to avoid that.
   accounts. Give the code to people you would hand the laptop to.
 - **HTTPS for other devices uses a self-made certificate.** It encrypts the
   connection but cannot prove to a browser that the server is really yours, which is
-  why browsers warn. On a home network that is an acceptable trade. If you want a
-  certificate browsers trust, supply your own with `DMBOARD_TLS_CERT` and
-  `DMBOARD_TLS_KEY`.
+  why browsers warn. On a home network that is an acceptable trade. For a
+  certificate browsers trust, see
+  [A trusted certificate from Let's Encrypt](#a-trusted-certificate-from-lets-encrypt),
+  or supply your own with `DMBOARD_TLS_CERT` and `DMBOARD_TLS_KEY`.
+- **The Let's Encrypt option talks to outside services**: the certificate service, and
+  DuckDNS or Cloudflare for the DNS proof. Nothing is sent to them unless you set it
+  up. The DNS token and the certificate's private key stay in the data folder, the key
+  readable only by your user account on macOS and Linux.
 - **Stopping the server** takes either a browser on the server itself or the
   launcher, which proves itself with a token from `server.token` in the data folder.
   That file is created at each start. On macOS and Linux only your user account can
@@ -504,7 +596,8 @@ Environment variables read by the server:
 | `HOST` | `127.0.0.1` | Address to bind. `0.0.0.0` lets other devices connect |
 | `DMBOARD_ACCESS` | `code` when built, `open` under `npm run dev` | Who needs the access code: `open`, `code` or `strict` |
 | `DMBOARD_TLS` | `auto` when built, `off` under `npm run dev` | `off` disables HTTPS for other devices |
-| `DMBOARD_TLS_CERT`, `DMBOARD_TLS_KEY` | | Your own certificate and key (PEM files) |
+| `DMBOARD_TLS_CERT`, `DMBOARD_TLS_KEY` | | Your own certificate and key (PEM files), reloaded when they change |
+| `DMBOARD_ACME_*` | | Let's Encrypt settings, as listed under [Configuration](#configuration) |
 | `DMBOARD_PACKAGED` | | `1` when started by a desktop launcher |
 | `DMBOARD_LOG` | | Path of the log file, shown in Settings |
 | `BETTER_SQLITE3_BINDING` | | Path to a specific native SQLite module |
@@ -560,6 +653,23 @@ Design choices worth knowing:
 
 ## Building the packages
 
+**On your own Mac**, in Terminal:
+
+```sh
+xcode-select --install            # once, if the Command Line Tools are not installed yet
+git clone https://github.com/r0bm3/dm-board.git
+cd dm-board
+script/macos/build-on-mac.sh --install
+```
+
+That builds `release/DM-Board-<version>-macOS.dmg` and, with `--install`, puts
+**DM Board** into Applications. It uses Node.js 20 or later if you have it and
+otherwise downloads a private copy into the checkout; nothing is installed
+system-wide. An app built on the Mac it runs on has no download flag, so it opens
+without the "unidentified developer" prompt.
+
+**All three packages, on Linux**
+
 All three packages are built on Linux, including the macOS disk image and the Windows
 installer. `PACKAGING.md` has the details; in short:
 
@@ -573,7 +683,7 @@ script/package-flatpak.sh    # release/DM-Board-<version>-Linux-x86_64.flatpak
 The workflow in `.github/workflows/packages.yml` installs the tools these scripts
 need on Ubuntu 24.04 (zig, NSIS, rcodesign, hfsprogs, libdmg-hfsplus, flatpak-builder),
 builds the packages, and tests them. Start it from **Actions > Packages > Run
-workflow**, or push a tag such as `v1.1.0` to also publish a release with the three
+workflow**, or push a tag such as `v1.2.0` to also publish a release with the three
 files attached.
 
 GitHub does not charge for standard hosted runners in public repositories, so the
@@ -593,6 +703,7 @@ on the repository's [Actions](../../actions) page.
 | macOS, Apple Silicon | `macos-26` | Verifies and mounts the disk image, copies the app to Applications, checks the seal with Apple's `codesign`, launches it, checks the native stub runs for that CPU, quits, relaunches, then repeats the launch as a network server |
 | macOS, Intel | `macos-15-intel` | The same, on an Intel Mac |
 | Windows | `windows-2025` | Silent install without administrator rights, shortcuts and apps-list entry, launch, second launch, quit, network server mode, client-only mode, upgrade over a running copy, uninstall |
+| Built on a Mac | `macos-26` | Runs `script/macos/build-on-mac.sh` with a private copy of Node.js, then puts the disk image it produced through the same install-and-run test |
 | Linux | `ubuntu-24.04` | Installs the Flatpak bundle for the current user with the runtime from Flathub, checks the sandbox permissions, launch, second launch, quit, network server mode inside the sandbox, uninstall |
 
 **Server checks, on every one of those machines and with the Node.js that ships in
@@ -612,6 +723,21 @@ the package** (`script/desktop/server-check.mjs`)
 - Configuration: `HOST=0.0.0.0`, `DMBOARD_ACCESS=strict` and `DMBOARD_TLS=off` behave
   as documented.
 
+**Let's Encrypt option** (`script/desktop/acme-check.mjs`), on the build machine and on
+the macOS and Windows machines with the shipped Node.js. The certificate service is
+[Pebble](https://github.com/letsencrypt/pebble), the ACME test server published by
+Let's Encrypt, with its companion DNS server; DuckDNS and Cloudflare are replaced by
+small stand-ins that accept the same requests. Checked: settings are refused without
+the agreement, for private names and for addresses; a certificate is issued through
+each of the three proofs and verifies against the issuer's root; it is served only to
+connections that ask for the name while numeric addresses keep the self-made one; the
+DNS record is removed afterwards; the token is never sent to a browser; the private
+key is readable by its owner only; a restart reuses the stored certificate; a
+requested renewal and an automatic renewal at two thirds of the lifetime take effect
+without a restart; a failure is reported, keeps the previous certificate in place and
+is not retried within the hour; an account the service has forgotten is registered
+again; and certificate files written by another client are reloaded when replaced.
+
 **Browser walk-through** (`script/desktop/browser-smoke.mjs`), in Firefox and in
 Google Chrome on Linux: every screen renders, a scene starts and its sounds are
 fetched and play, **Stop all** silences it, a dice formula rolls, Firefox offers its
@@ -628,6 +754,13 @@ modes, and a damaged install.
 
 **What this does not show**
 
+- **The real Let's Encrypt, DuckDNS and Cloudflare.** No certificate has been
+  requested from Let's Encrypt itself, because that needs a real domain name and
+  account. The protocol is the same one Pebble speaks, but real-world DNS delays, rate
+  limits and the two DNS providers' live services are not exercised, and no browser
+  has been shown opening the board with a publicly trusted certificate.
+- **Windows 10 and 11.** The Windows job runs on Windows Server 2025, which shares
+  their core but is not the desktop edition.
 - **Two physical machines.** "Another device" in these tests is the same machine
   connecting to its own network address. The server cannot tell the difference, but
   routers, Wi-Fi isolation and firewalls on a real network are not exercised.
@@ -654,6 +787,10 @@ modes, and a damaged install.
 - **Windows on ARM and Linux on ARM** are not built.
 - **D&D Beyond** access is unofficial and can break whenever their site changes. The
   session cookie expires and has to be pasted again when it does.
+- **Let's Encrypt** needs a public domain name, issues for one name (no wildcards),
+  and has built-in DNS proofs for DuckDNS and Cloudflare only. Renewal happens only
+  while DM Board is running. See
+  [A trusted certificate from Let's Encrypt](#a-trusted-certificate-from-lets-encrypt).
 - **One DM, one board.** There is one access code and no separate accounts, and two
   browsers editing the same thing at once will overwrite each other.
 - **Sound follows the browser.** Audio plays on the device that pressed the button.

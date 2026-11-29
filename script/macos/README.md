@@ -65,3 +65,10 @@ script/macos/test-launcher.sh "<path>/DM Board.app"   # launcher test on Linux
   GitHub's macOS runners (Apple Silicon and Intel): it mounts the image, copies the app
   to Applications, launches it and drives the dashboard in Firefox and Chrome. The
   Gatekeeper prompt itself cannot be automated and is not covered.
+
+## Building on a Mac
+
+`script/macos/build-on-mac.sh [--install]` builds the same bundle and disk image on
+macOS itself, using `clang`, `codesign` and `hdiutil` in place of the Linux tools.
+`dmg.DS_Store` is the Finder window layout written by `dsstore.py`, kept in the
+repository so that a Mac needs no extra Python module.

@@ -122,6 +122,7 @@ Tests that run on Linux without the target system:
 script/macos/test-launcher.sh ".package-macos/stage/DM Board.app"
 STAGE_ONLY=1 script/package-flatpak.sh && script/desktop/test-launcher.sh .package-flatpak/stage
 node script/desktop/server-check.mjs          # both layouts against dist/index.cjs
+node script/desktop/acme-check.mjs            # Let's Encrypt option against Pebble (downloads it; needs curl, tar, openssl)
 node script/desktop/browser-smoke.mjs http://127.0.0.1:8420 firefox,chrome
 ```
 

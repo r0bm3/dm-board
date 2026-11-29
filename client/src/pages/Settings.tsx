@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { KeyRound, Database, RefreshCw, Unlink, Loader2, BookOpen, Speaker, CheckCircle2, AlertTriangle, Power, MonitorSmartphone, Network, Copy, Check } from "lucide-react";
+import { KeyRound, Database, RefreshCw, Unlink, Loader2, BookOpen, Speaker, CheckCircle2, AlertTriangle, Power, MonitorSmartphone, Network, Copy, Check, ShieldCheck } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 
 interface Stats { databaseBytes: number; audioBytes: number; audioCount: number; maps: { count: number; bytes: number }; imageCache: { count: number; bytes: number }; compendium: { count: number; compressedDetailBytes: number; tableBytes: number; indexBytes: number } }
@@ -150,6 +150,12 @@ interface NetworkInfo {
   localUrl: string; urls: string[]; plainUrls: string[]; code: string | null; joinUrls: string[]; playerUrls: string[];
   tls: { selfSigned: boolean; fingerprint: string; expires: string; names: string[] } | null; devices: number;
   client: { local: boolean; address: string; secure: boolean };
+  namedCertificate: string | null;
+  acme: {
+    available: boolean; configured: boolean; fixedByConfig: boolean; domain: string; email: string; challenge: "duckdns" | "cloudflare" | "http";
+    directory: string; setAddress: boolean; hasToken: boolean; httpPort: number; state: "off" | "pending" | "working" | "active" | "error"; step: string; error: string;
+    certificate: { issuer: string; expires: string; renewAfter: string; trusted: boolean } | null;
+  };
 }
 
 function CopyRow({ label, value, testId }: { label: string; value: string; testId: string }) {
@@ -172,10 +178,94 @@ const FIREWALL: Record<string, string> = {
   linux: "If a firewall is active, open the port, for example: sudo ufw allow PORT/tcp",
 };
 
+const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+
+/** A certificate from Let's Encrypt, so that other devices open the board without a warning. */
+function TrustedCertificate({ n, done }: { n: NetworkInfo; done: (r: Response) => Promise<unknown> }) {
+  const { toast } = useToast();
+  const a = n.acme;
+  const [open, setOpen] = useState(a.configured);
+  const [domain, setDomain] = useState(a.domain);
+  const [challenge, setChallenge] = useState<string>(a.challenge);
+  const [token, setToken] = useState("");
+  const [email, setEmail] = useState(a.email);
+  const [directory, setDirectory] = useState(a.directory);
+  const [setAddress, setSetAddress] = useState(a.configured ? a.setAddress : true);
+  const [agree, setAgree] = useState(a.configured);
+  const fail = async (e: unknown) => toast({ title: "Trusted certificate", description: await errMessage(e), variant: "destructive" });
+  const save = useMutation({ mutationFn: () => apiRequest("PUT", "/api/network/acme", { domain, challenge, token, email, directory, setAddress, agreeTos: agree }), onSuccess: (r) => { setToken(""); return done(r); }, onError: fail });
+  const again = useMutation({ mutationFn: () => apiRequest("POST", "/api/network/acme/request"), onSuccess: done, onError: fail });
+  const remove = useMutation({ mutationFn: () => apiRequest("DELETE", "/api/network/acme"), onSuccess: (r) => { setAgree(false); return done(r); }, onError: fail });
+  if (!a.available) return null;
+  const busy = a.state === "working" || save.isPending;
+  const custom = directory !== "production" && directory !== "staging";
+  const box = "h-3.5 w-3.5 shrink-0 accent-[hsl(var(--primary))]";
+  return (
+    <div className="rounded-md border border-border p-3" data-testid="section-acme">
+      <button type="button" className="flex w-full items-center justify-between gap-2 text-left" onClick={() => setOpen(!open)} aria-expanded={open} data-testid="button-acme-toggle">
+        <span className="flex items-center gap-2 text-sm font-medium text-foreground"><ShieldCheck className="h-4 w-4 text-primary" />Trusted certificate from Let's Encrypt</span>
+        <span className="text-xs" data-testid="text-acme-state">{a.state === "active" ? `In use for ${a.domain}` : a.state === "working" ? "Working" : a.state === "error" ? "Failed" : a.state === "pending" ? "Waiting" : "Off"}</span>
+      </button>
+      {open && (
+        <div className="mt-3 space-y-3">
+          <p>Free, and it removes the certificate warning on other devices. Let's Encrypt only issues for public domain names, never for addresses such as 192.168.1.20, so you need a name: a free one from duckdns.org works, also when the board is only reachable inside your own network.</p>
+          {a.state === "working" && <p className="flex items-center gap-2 text-foreground" data-testid="text-acme-step"><Loader2 className="h-3.5 w-3.5 animate-spin" />{a.step || "Working"}. This can take a minute or two.</p>}
+          {a.certificate && <p className="flex gap-2 text-foreground" data-testid="text-acme-certificate"><CheckCircle2 className="h-4 w-4 shrink-0 text-primary" /><span>Certificate from {a.certificate.issuer}, valid until {day(a.certificate.expires)}. It is renewed by itself from {day(a.certificate.renewAfter)} while DM Board is running.{!a.certificate.trusted && " This one comes from a test service, so browsers still show a warning."}</span></p>}
+          {a.error && <p className="flex gap-2 text-foreground" data-testid="text-acme-error"><AlertTriangle className="h-4 w-4 shrink-0 text-primary" /><span>{a.error}{a.certificate ? " The certificate above stays in use." : " Other devices keep using the certificate made on this computer."} It is tried again by itself within twelve hours while DM Board is running.</span></p>}
+          {a.fixedByConfig ? <p>These settings come from DMBOARD_ACME_DOMAIN in config.env and can only be changed there.</p> : (
+            <div className="space-y-2">
+              <label className="block space-y-1"><span>Name</span><Input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="myboard.duckdns.org" className="h-8 font-mono text-xs" autoCapitalize="none" spellCheck={false} data-testid="input-acme-domain" /></label>
+              <label className="block space-y-1"><span>Proof that the name is yours</span>
+                <Select value={challenge} onValueChange={setChallenge}>
+                  <SelectTrigger className="h-8 text-xs" data-testid="select-acme-challenge"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="duckdns">DuckDNS record (works inside your own network)</SelectItem>
+                    <SelectItem value="cloudflare">Cloudflare DNS record (works inside your own network)</SelectItem>
+                    <SelectItem value="http">File on port {a.httpPort} (the board must be reachable from the internet)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+              {challenge !== "http" && (
+                <label className="block space-y-1"><span>{challenge === "duckdns" ? "DuckDNS token" : "Cloudflare API token (Zone, DNS, Edit)"}</span>
+                  <Input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={a.hasToken && a.challenge === challenge ? "Saved. Leave empty to keep it." : ""} className="h-8 font-mono text-xs" autoComplete="off" data-testid="input-acme-token" /></label>
+              )}
+              {challenge === "duckdns" && <label className="flex items-start gap-2"><input type="checkbox" className={`${box} mt-0.5`} checked={setAddress} onChange={(e) => setSetAddress(e.target.checked)} data-testid="checkbox-acme-address" /><span>Point the name at this computer's network address, so that it leads here from devices on your network.</span></label>}
+              {challenge === "http" && <p>Let's Encrypt fetches a file from http://{domain || "your name"}/ on port 80. Forward port 80 on your router to this computer, either to port {a.httpPort} or to the board's own port {n.port}.</p>}
+              <label className="block space-y-1"><span>Email for the Let's Encrypt account (optional)</span><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-8 text-xs" data-testid="input-acme-email" /></label>
+              <label className="block space-y-1"><span>Certificate service</span>
+                <Select value={custom ? "custom" : directory} onValueChange={(v) => setDirectory(v === "custom" ? "https://" : v)}>
+                  <SelectTrigger className="h-8 text-xs" data-testid="select-acme-directory"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="production">Let's Encrypt</SelectItem>
+                    <SelectItem value="staging">Let's Encrypt test service (for trying the settings; browsers do not trust it)</SelectItem>
+                    <SelectItem value="custom">Another ACME service</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+              {custom && <Input value={directory} onChange={(e) => setDirectory(e.target.value)} placeholder="https://example.com/directory" className="h-8 font-mono text-xs" data-testid="input-acme-directory" />}
+              <label className="flex items-start gap-2"><input type="checkbox" className={`${box} mt-0.5`} checked={agree} onChange={(e) => setAgree(e.target.checked)} data-testid="checkbox-acme-agree" /><span>I agree to the <a className="underline" href="https://letsencrypt.org/repository/" target="_blank" rel="noopener noreferrer">Let's Encrypt Subscriber Agreement</a>.</span></label>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <Button size="sm" onClick={() => save.mutate()} disabled={busy || !domain || !agree} data-testid="button-acme-save">{busy && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}Save and request</Button>
+                {a.configured && <Button size="sm" variant="secondary" onClick={() => again.mutate()} disabled={busy || again.isPending} data-testid="button-acme-request"><RefreshCw className="mr-1.5 h-3.5 w-3.5" />{a.certificate ? "Renew now" : "Try again now"}</Button>}
+                {a.configured && <Button size="sm" variant="ghost" onClick={() => remove.mutate()} disabled={busy || remove.isPending} data-testid="button-acme-remove">Stop using it</Button>}
+              </div>
+            </div>
+          )}
+          <ul className="list-disc space-y-1 pl-4">
+            <li>Use the name, not the number, on other devices: the trusted certificate only matches the name.</li>
+            <li>Some routers refuse public names that lead to an address inside the network (DNS rebind protection). If the name does not open, allow it in the router or use the numeric address.</li>
+            <li>The token is stored unencrypted in DM Board's data folder on this computer.</li>
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Same machine, or server here and browsers elsewhere. */
 function NetworkPanel() {
   const { toast } = useToast();
-  const { data: n } = useQuery<NetworkInfo>({ queryKey: ["/api/network"], retry: false, staleTime: 0 });
+  const { data: n } = useQuery<NetworkInfo>({ queryKey: ["/api/network"], retry: false, staleTime: 0, refetchInterval: (q) => (q.state.data?.acme?.state === "working" ? 1500 : false) });
   const { data: h } = useQuery<Health>({ queryKey: ["/api/health"], retry: false });
   const done = (r: Response) => r.json().then((j) => queryClient.setQueryData(["/api/network"], j));
   const fail = async (e: unknown) => toast({ title: "Other devices", description: await errMessage(e), variant: "destructive" });
@@ -213,7 +303,8 @@ function NetworkPanel() {
               ? <li>Each device is asked for the access code once. The links above carry the code, which is handy for a TV; treat them like a password. {n.devices > 0 ? `${n.devices} device${n.devices === 1 ? " is" : "s are"} signed in.` : "No other device is signed in yet."}</li>
               : <li className="text-foreground">No access code is required (DMBOARD_ACCESS=open): anyone who can reach the address can use the board.</li>}
             {n.policy === "strict" && <li>Strict access is on: browsers on this computer need the code as well.</li>}
-            {n.tls?.selfSigned && <li>The connection is encrypted with a certificate made on this computer, so each browser shows a warning the first time. Choose Advanced, then accept or proceed. The certificate ends in <span className="font-mono text-foreground">{n.tls.fingerprint.slice(-17)}</span>.</li>}
+            {n.namedCertificate && <li className="text-foreground">https://{n.namedCertificate}:{n.port}/ has a trusted certificate and opens without a warning.</li>}
+            {n.tls?.selfSigned && <li>{n.namedCertificate ? "The numeric addresses are" : "The connection is"} encrypted with a certificate made on this computer, so each browser shows a warning the first time. Choose Advanced, then accept or proceed. The certificate ends in <span className="font-mono text-foreground">{n.tls.fingerprint.slice(-17)}</span>.</li>}
             {n.tls && !n.tls.selfSigned && <li>The connection uses the certificate from DMBOARD_TLS_CERT.</li>}
             {!n.tls && <li>HTTPS is off, so other devices can play sound but cannot choose a sound output from the page.</li>}
             {n.tls && n.plainUrls.length > 0 && <li>For a device that refuses the certificate, such as some TV browsers, {n.plainUrls[0]} also works. It is not encrypted and cannot choose a sound output.</li>}
@@ -221,6 +312,7 @@ function NetworkPanel() {
             {fw && <li>{fw}</li>}
           </ul>
         )}
+        {n.lan && <TrustedCertificate n={n} done={done} />}
         {n.lan && n.code && (
           <Button size="sm" variant="secondary" onClick={() => renew.mutate()} disabled={renew.isPending} data-testid="button-new-code"><RefreshCw className="mr-1.5 h-3.5 w-3.5" />New code, sign other devices out</Button>
         )}

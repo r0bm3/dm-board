@@ -25,12 +25,17 @@ for the full guide.
 
 ## In this version
 
-- The server and the browser can be on the same machine (the default) or on separate
-  machines: switch on Settings > Other devices, and other devices connect over HTTPS
-  with an access code.
-- Packages for Windows and Linux alongside macOS, all built from one codebase.
-- Firefox is the primary browser; Google Chrome is supported.
-- Released under the GNU General Public License, version 3 or later.
+- **Optional trusted certificate from Let's Encrypt.** With a public domain name (a
+  free DuckDNS name is enough) other devices open the board without a certificate
+  warning. Set it up under Settings > Other devices; DM Board requests and renews the
+  certificate by itself. Proof by DuckDNS or Cloudflare DNS record works for a board
+  that is only reachable inside your network; proof by a file on port 80 is there for
+  servers reachable from the internet. Tested against Let's Encrypt's Pebble test
+  server, not against the live service: see "What has been tested" in the README.
+- Certificate files supplied with `DMBOARD_TLS_CERT` and `DMBOARD_TLS_KEY` are reloaded
+  when another client renews them.
+- From 1.1.0: server and browser on the same machine or on separate machines, packages
+  for macOS, Windows and Linux, Firefox first with Google Chrome supported, GPL-3.0-or-later.
 
 These files were built by the workflow in this repository, then installed and started
 on GitHub's macOS (Apple Silicon and Intel), Windows and Ubuntu runners before this

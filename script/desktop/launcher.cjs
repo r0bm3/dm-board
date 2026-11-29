@@ -56,7 +56,8 @@ function say(msg) {
 //   DMBOARD_HOST=127.0.0.1   set to 0.0.0.0 to reach the board from other devices
 //   DMBOARD_BROWSER=auto     auto | firefox | chrome | default | none | path to a browser
 //   DMBOARD_SERVER=          address of a DM Board on another machine (client only)
-//   DMBOARD_ACCESS, DMBOARD_TLS, DMBOARD_TLS_CERT, DMBOARD_TLS_KEY are passed to the server
+//   DMBOARD_ACCESS, DMBOARD_TLS, DMBOARD_TLS_CERT, DMBOARD_TLS_KEY and DMBOARD_ACME_* are
+//   passed to the server
 function readConfig() {
   const cfg = { DMBOARD_PORT: "8420", DMBOARD_HOST: "127.0.0.1", DMBOARD_BROWSER: "auto" };
   let text = "";

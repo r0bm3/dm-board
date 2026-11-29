@@ -55,6 +55,9 @@ jobs:
       - name: Server check (same machine, and browser on another device)
         run: node script/desktop/server-check.mjs
 
+      - name: Let's Encrypt option, against the Pebble test server
+        run: node script/desktop/acme-check.mjs
+
       - name: Install packaging tools
         run: |
           sudo apt-get update
@@ -87,6 +90,8 @@ jobs:
           STAGE_ONLY=1 script/package-flatpak.sh
           script/desktop/test-launcher.sh .package-flatpak/stage
           .package-flatpak/stage/runtime/node script/desktop/server-check.mjs \
+            --entry .package-flatpak/stage/app/dist/index.cjs --binding .package-flatpak/stage/runtime/better_sqlite3.node
+          .package-flatpak/stage/runtime/node script/desktop/acme-check.mjs \
             --entry .package-flatpak/stage/app/dist/index.cjs --binding .package-flatpak/stage/runtime/better_sqlite3.node
 
       - name: Firefox and Google Chrome walk-through
@@ -179,6 +184,23 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  build-on-mac:
+    name: Built on a Mac (script/macos/build-on-mac.sh)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build with macOS's own tools and a private copy of Node.js
+        run: DMBOARD_PRIVATE_NODE=1 script/macos/build-on-mac.sh
+      - name: Install from that disk image and run
+        run: ARCH=arm64 VERSION="$(sed -n 's/.*"version": "\(.*\)".*/\1/p' package.json | head -1)" bash script/ci/test-macos.sh release/*.dmg
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: macos-built-on-mac-evidence
+          path: evidence
+          retention-days: 14
+          if-no-files-found: ignore
+
   test-windows:
     name: Windows
     needs: build
@@ -228,7 +250,7 @@ jobs:
   release:
     name: Attach packages to the release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, test-macos, test-windows, test-linux]
+    needs: [build, test-macos, build-on-mac, test-windows, test-linux]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

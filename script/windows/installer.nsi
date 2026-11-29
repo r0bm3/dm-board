@@ -1,6 +1,6 @@
 ; DM Board installer for Windows (NSIS 3).
 ; Installs for the current user only, so it never asks for administrator rights.
-;   makensis -DVERSION=1.1.0 -DSTAGE=<folder to install> -DOUTFILE=<setup.exe> -DSRC=<this folder> installer.nsi
+;   makensis -DVERSION=1.2.0 -DSTAGE=<folder to install> -DOUTFILE=<setup.exe> -DSRC=<this folder> installer.nsi
 Unicode true
 ManifestDPIAware true
 SetCompressor /SOLID lzma
