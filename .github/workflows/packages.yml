@@ -1,4 +1,4 @@
-# Builds the three desktop packages on Linux, then installs and starts each one on
+# Builds the three desktop packages on Linux, then installs and starts each of them on
 # the operating system it is meant for.
 #
 #   macOS    DM-Board-<version>-macOS.dmg                (Apple Silicon and Intel)
