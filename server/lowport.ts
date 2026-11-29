@@ -58,7 +58,7 @@ async function elevate(): Promise<string | null> {
     const r = await run(cmd[0], cmd.slice(1));
     if (r.code === 0) return null;
     if (FLATPAK && /portal|org\.freedesktop\.Flatpak|ServiceUnknown|AccessDenied|not allowed/i.test(r.out)) {
-      return "the Flatpak sandbox does not let DM Board ask the system. Allow that once with \"flatpak override --user --talk-name=org.freedesktop.Flatpak com.dmboard.DMBoard\" and start DM Board again, or run the commands yourself";
+      return `the Flatpak sandbox could not ask the system (${lastLine(r.out)}). Allow that once with "flatpak override --user --talk-name=org.freedesktop.Flatpak com.dmboard.DMBoard" and start DM Board again, or run the commands yourself`;
     }
     return r.code === 126 || r.code === 127 ? "the password prompt was cancelled or could not be shown" : lastLine(r.out);
   }
