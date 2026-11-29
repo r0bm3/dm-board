@@ -12,6 +12,7 @@ import * as ddb from "./ddb";
 import * as comp from "./compendium";
 import { PACKAGED, APP_VERSION, UPLOAD_DIR, runtimeInfo, sendFileOptions, removeFile, shutdown, isLocalToken } from "./platform";
 import { isAuthorized, isLocalClient, roleOf, POLICY } from "./network";
+import { registerConfig } from "./config";
 import { registerTable, tableChanged, tableMapId, tableAssetDeleted } from "./table";
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -55,6 +56,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     res.json({ ok: true });
     setTimeout(() => shutdown("quit requested"), 250);
   });
+  // Start-up settings (config.env). Like quitting, changing them is for the server's own machine.
+  registerConfig(app, (req) => POLICY !== "strict" && isLocalClient(req));
   // Anyone may ask whether this is DM Board; where it keeps its files is for the DM only.
   app.get("/api/health", (req, res) => {
     const base = { app: "dm-board", packaged: PACKAGED, version: APP_VERSION };

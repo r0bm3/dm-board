@@ -25,17 +25,27 @@ for the full guide.
 
 ## In this version
 
-- **Optional trusted certificate from Let's Encrypt.** With a public domain name (a
-  free DuckDNS name is enough) other devices open the board without a certificate
-  warning. Set it up under Settings > Other devices; DM Board requests and renews the
-  certificate by itself. Proof by DuckDNS or Cloudflare DNS record works for a board
-  that is only reachable inside your network; proof by a file on port 80 is there for
-  servers reachable from the internet. Tested against Let's Encrypt's Pebble test
-  server, not against the live service: see "What has been tested" in the README.
-- Certificate files supplied with `DMBOARD_TLS_CERT` and `DMBOARD_TLS_KEY` are reloaded
-  when another client renews them.
-- From 1.1.0: server and browser on the same machine or on separate machines, packages
-  for macOS, Windows and Linux, Firefox first with Google Chrome supported, GPL-3.0-or-later.
+- **Player page.** Players open a link on a phone, tablet or laptop, sign in with a
+  separate player code, pick their character and see the map as far as it has been
+  revealed, the tokens and their own hit points. A table display shows the same map on
+  a TV or second screen, and the soundboard can optionally play on the players' devices.
+- **Soundboard fixes.** One music loop and one ambience loop at a time: starting
+  another replaces the one that is playing. Pressing a playing button stops it at
+  once. Loops that are playing but have no button in the current scene are listed
+  under "Also playing" so they can be stopped.
+- **Compendium fix.** The local copy is built automatically the first time you
+  search, and opening a result no longer leaves a spinner.
+- **A d20 icon, and quitting from it stops everything.** macOS: DM Board now stays in
+  the Dock while it runs; quit it there or with Cmd-Q. Windows: an icon in the
+  notification area with Open Dashboard and Quit DM Board. Linux: the menu entry has
+  Open Dashboard and Quit DM Board actions; there is no tray icon.
+- **Start-up settings screen.** Settings > Start-up settings edits `config.env` with
+  drop-down menus, check boxes and text fields. Changes apply at the next start and
+  can only be made on the machine that runs DM Board.
+- Screenshots of each feature in the README.
+- From 1.2.0: optional trusted certificate from Let's Encrypt. From 1.1.0: server and
+  browser on the same machine or on separate machines, Firefox first with Google
+  Chrome supported, GPL-3.0-or-later.
 
 These files were built by the workflow in this repository, then installed and started
 on GitHub's macOS (Apple Silicon and Intel), Windows and Ubuntu runners before this

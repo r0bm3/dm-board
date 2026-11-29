@@ -138,6 +138,29 @@ check "browser pointed at the other machine" "[ $rc = 0 ] && tail -1 '$FAKE_LOG.
 check "no server started here" "[ \$(servers) = 0 ]"
 rm -f "$DATA/config.env"
 
+echo "the app in the Dock (--foreground, --open, --quit)"
+up() { for i in $(seq 60); do curl -sf http://127.0.0.1:8420/api/health >/dev/null 2>&1 && return 0; sleep 0.25; done; return 1; }
+gone() { for i in $(seq 40); do kill -0 "$1" 2>/dev/null || return 0; sleep 0.25; done; return 1; }
+(cd / && exec bash "$RES/launch.sh" --foreground) & fg=$!
+up; sleep 1
+check "stays for as long as the server runs" "kill -0 $fg 2>/dev/null && [ \$(servers) = 1 ]"
+before=$(opens); (cd / && bash "$RES/launch.sh" --open)
+check "--open brings the dashboard back and starts nothing" "[ \$(opens) = $((before + 1)) ] && [ \$(servers) = 1 ]"
+kill -TERM $fg; gone $fg; sleep 0.5
+check "ending it stops the server" "! kill -0 $fg 2>/dev/null && [ \$(servers) = 0 ]"
+(cd / && exec bash "$RES/launch.sh" --foreground) & fg=$!
+up; sleep 1
+(cd / && bash "$RES/launch.sh" --quit); gone $fg
+check "--quit stops the server, and the waiting launcher ends" "! kill -0 $fg 2>/dev/null && [ \$(servers) = 0 ]"
+before=$(opens); (cd / && bash "$RES/launch.sh" --open)
+check "--open with nothing running starts nothing" "[ \$(opens) = $before ] && [ \$(servers) = 0 ]"
+launch
+(cd / && exec bash "$RES/launch.sh" --foreground) & fg=$!
+sleep 3
+check "joins a server that is already running" "kill -0 $fg 2>/dev/null && [ \$(servers) = 1 ]"
+kill -TERM $fg; gone $fg; sleep 0.5
+check "and stops it when ended" "[ \$(servers) = 0 ]"
+
 echo "damaged runtime"
 rm -rf "$DATA/.runtime"; echo junk | gzip > "$RT/node.gz"; launch; rc=$?
 check "refuses to start and tells the user" "[ $rc = 1 ] && [ \$(servers) = 0 ] && grep -q 'integrity check' '$FAKE_LOG.dialog'"

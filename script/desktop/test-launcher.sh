@@ -115,6 +115,24 @@ printf 'DMBOARD_SERVER=192.0.2.10\n' > "$DATA/config.env"; launch "$ALL" 2>/dev/
 check "an address without http(s):// is explained" "[ $rc = 1 ] && grep -q 'must look like' '$DATA/logs/last-error.txt'"
 rm -f "$DATA/config.env"
 
+echo "the icon in the notification area (--foreground, --open; this is what the Windows program runs)"
+gone() { for i in $(seq 40); do kill -0 "$1" 2>/dev/null || return 0; sleep 0.25; done; return 1; }
+n=$(wc -l < "$CALLS"); launch "$ALL" --open
+check "--open with nothing running starts nothing" "[ \$(servers) = 0 ] && [ \$(wc -l < '$CALLS') = $n ]"
+launch "$ALL" --foreground & fg=$!
+for i in $(seq 60); do curl -sf http://127.0.0.1:8420/api/health >/dev/null 2>&1 && break; sleep 0.25; done; sleep 1
+check "--foreground stays for as long as the server runs" "kill -0 $fg 2>/dev/null && [ \$(servers) = 1 ]"
+n=$(wc -l < "$CALLS"); launch "$ALL" --open
+check "--open brings the dashboard back and starts nothing" "[ \$(servers) = 1 ] && [ \$(wc -l < '$CALLS') = $((n + 1)) ] && [ \"\$(last)\" = 'firefox http://127.0.0.1:8420/' ]"
+launch "$ALL" --quit; gone $fg
+check "--quit stops the server, and the waiting launcher ends" "! kill -0 $fg 2>/dev/null && [ \$(servers) = 0 ]"
+launch "$ALL"
+launch "$ALL" --foreground & fg=$!
+sleep 3
+check "--foreground joins a server that is already running" "kill -0 $fg 2>/dev/null && [ \$(servers) = 1 ]"
+launch "$ALL" --quit; gone $fg
+check "and ends when that server is stopped" "! kill -0 $fg 2>/dev/null && [ \$(servers) = 0 ]"
+
 echo "damaged install"
 mv "$T/dm/runtime/better_sqlite3.node" "$T/dm/runtime/x.node"; launch "$ALL" 2>/dev/null; rc=$?
 check "refuses to start and records why" "[ $rc = 1 ] && [ \$(servers) = 0 ] && grep -q 'missing' '$DATA/logs/last-error.txt'"

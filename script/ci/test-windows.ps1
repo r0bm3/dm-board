@@ -22,6 +22,28 @@ function Run([string]$file, [string[]]$arguments, [int]$seconds = 180) {
   if (-not $p.WaitForExit($seconds * 1000)) { Write-Host "        timed out: $file $arguments"; try { $p.Kill() } catch {}; return 999 }
   return $p.ExitCode
 }
+# A double-click. The program stays in the notification area for as long as the server
+# runs, so this waits for the server to answer, not for the program to end.
+function Launch([int]$seconds = 120) {
+  Start-Process -FilePath $exe | Out-Null
+  for ($i = 0; $i -lt $seconds -and -not (Health); $i++) { Start-Sleep 1 }
+  [bool](Health)
+}
+function Tray { @(Get-Process "DM Board" -ErrorAction SilentlyContinue).Count }
+function TrayGone([int]$seconds = 30) {
+  for ($i = 0; $i -lt $seconds * 2 -and (Tray) -gt 0; $i++) { Start-Sleep -Milliseconds 500 }
+  (Tray) -eq 0
+}
+# What "Quit DM Board" in the icon's menu does: the same code runs when its window is closed.
+Add-Type -Namespace DMBoard -Name Win -MemberDefinition @"
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string cls, string title);
+[DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr w, uint msg, IntPtr wp, IntPtr lp);
+"@
+function QuitFromIcon {
+  $w = [DMBoard.Win]::FindWindowW("DMBoardTray", $null)
+  if ($w -eq [IntPtr]::Zero) { return $false }
+  [DMBoard.Win]::PostMessageW($w, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+}
 
 $os = Get-CimInstance Win32_OperatingSystem
 Write-Host "machine: $($os.Caption) $($os.Version), $env:PROCESSOR_ARCHITECTURE"
@@ -41,7 +63,8 @@ $vi = (Get-Item $exe).VersionInfo
 Check "program carries its name and version ($($vi.ProductName) $($vi.ProductVersion))" { $vi.ProductName -eq "DM Board" }
 
 Write-Host "first launch"
-Check "launcher returns once the server is up" { (Run $exe $null 120) -eq 0 }
+Check "the program starts the server" { Launch }
+Check "it stays in the notification area while the server runs" { (Tray) -eq 1 }
 $h = Health; Write-Host "    $($h | ConvertTo-Json -Compress)"
 Check "server answers on 127.0.0.1:8420" { $h.app -eq "dm-board" }
 Check "it is the packaged build" { $h.packaged -eq $true -and (-not $env:VERSION -or $h.version -eq $env:VERSION) }
@@ -58,18 +81,31 @@ Start-Sleep 5
 Write-Host "    browsers running: $((Get-Process firefox, chrome, msedge -ErrorAction SilentlyContinue | Select-Object -ExpandProperty ProcessName -Unique) -join ', ')"
 
 Write-Host "second launch"
-Check "launcher returns" { (Run $exe $null 60) -eq 0 }
-Check "still exactly one server" { (Servers) -eq 1 }
+Check "a second start returns" { (Run $exe $null 60) -eq 0 }
+Check "still exactly one server and one icon" { (Servers) -eq 1 -and (Tray) -eq 1 }
+Check "it asked the browser for the dashboard again" { @(Select-String -Path $log -Pattern "\[launcher\] opened http://127.0.0.1:8420/").Count -ge 2 }
 
 Write-Host "quit"
 Check "--quit returns" { (Run $exe @("--quit") 60) -eq 0 }
-Check "server stopped" { (Servers) -eq 0 -and -not (Health) }
+Check "server stopped and the icon gone" { (Servers) -eq 0 -and -not (Health) -and (Tray) -eq 0 }
+
+Write-Host "quit from the icon in the notification area"
+Check "starts again" { Launch }
+Check "the icon's window is there" { [DMBoard.Win]::FindWindowW("DMBoardTray", $null) -ne [IntPtr]::Zero }
+Check "quit is accepted" { QuitFromIcon }
+Check "the program ends" { TrayGone }
+Check "and the server with it" { (Servers) -eq 0 -and -not (Health) }
+
+Write-Host "the server stops by itself (Quit in Settings)"
+Check "starts again" { Launch }
+Check "quit request accepted" { (curl.exe -s -o NUL -w "%{http_code}" -X POST http://127.0.0.1:8420/api/quit) -eq "200" }
+Check "the icon goes away with the server" { (TrayGone) -and (Servers) -eq 0 }
 
 Write-Host "this PC as the server for other devices"
 $ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" } | Select-Object -First 1).IPAddress
 Write-Host "    network address: $ip"
 Set-Content -Path (Join-Path $data "config.env") -Value "DMBOARD_HOST=0.0.0.0", "DMBOARD_BROWSER=none" -Encoding ascii
-Check "starts with DMBOARD_HOST=0.0.0.0" { (Run $exe $null 120) -eq 0 -and (Health) }
+Check "starts with DMBOARD_HOST=0.0.0.0" { Launch }
 $codeLine = Select-String -Path $log -Pattern "access code for other devices: (....-....)" | Select-Object -Last 1
 Check "the log gives the access code" { [bool]$codeLine }
 if ($ip -and $codeLine) {
@@ -86,7 +122,7 @@ if ($ip -and $codeLine) {
   Remove-Item $jar, $body -ErrorAction SilentlyContinue
 }
 Check "--quit returns" { (Run $exe @("--quit") 60) -eq 0 }
-Check "server stopped" { (Servers) -eq 0 }
+Check "server stopped" { (Servers) -eq 0 -and (Tray) -eq 0 }
 Remove-Item (Join-Path $data "config.env")
 
 Write-Host "this PC as a client only"
@@ -106,15 +142,15 @@ $acmeExit = $LASTEXITCODE
 Check "certificate check passed" { $acmeExit -eq 0 }
 
 Write-Host "upgrade over a running copy"
-Check "app starts again" { (Run $exe $null 120) -eq 0 -and (Health) }
+Check "app starts again" { Launch }
 Check "installer replaces it while it runs" { (Run $Setup @("/S") 300) -eq 0 }
-Check "the old server was stopped first" { (Servers) -eq 0 }
-Check "program is intact and starts with the same data" { (Run $exe $null 120) -eq 0 -and (Health).app -eq "dm-board" -and (Test-Path (Join-Path $data "data.db")) }
+Check "the old server and its icon were stopped first" { (Servers) -eq 0 -and (Tray) -eq 0 }
+Check "program is intact and starts with the same data" { (Launch) -and (Health).app -eq "dm-board" -and (Test-Path (Join-Path $data "data.db")) }
 
 Write-Host "uninstall"
 Run (Join-Path $dir "Uninstall.exe") @("/S") 120 | Out-Null
 for ($i = 0; $i -lt 60 -and (Test-Path $dir); $i++) { Start-Sleep 1 }
-Check "running server stopped by the uninstaller" { (Servers) -eq 0 }
+Check "running server and its icon stopped by the uninstaller" { (Servers) -eq 0 -and (Tray) -eq 0 }
 Check "program folder removed" { -not (Test-Path $dir) }
 if (Test-Path $dir) {
   Write-Host "    left behind:"; Get-ChildItem -Recurse -Force $dir | ForEach-Object { Write-Host "      $($_.FullName)" }

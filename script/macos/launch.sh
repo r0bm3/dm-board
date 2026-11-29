@@ -2,9 +2,16 @@
 # DM Board launcher (macOS). Started by the native stub in Contents/MacOS.
 #
 # Starts the bundled server in the background if it is not already running, then
-# opens the dashboard in the browser and exits. Running the app again just brings
-# the dashboard back. Written for the bash 3.2 that ships with macOS.
+# opens the dashboard in the browser. Written for the bash 3.2 that ships with macOS.
+#
+#   launch.sh                start the server if needed, open the dashboard, exit
+#   launch.sh --foreground   the same, then stay until the server stops; ending this
+#                            script (TERM, INT, HUP) stops the server. The app in the
+#                            Dock runs this, so quitting the app stops everything.
+#   launch.sh --open         open the dashboard of a running DM Board; start nothing
+#   launch.sh --quit         stop every DM Board server of this user
 
+MODE="${1:-}"
 PATH="${DMBOARD_TEST_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}"   # the override exists for the Linux test harness
 export PATH
 
@@ -86,6 +93,42 @@ probe() {
 
 port_busy() { nc -z 127.0.0.1 "$1" >/dev/null 2>&1; }
 
+# Asks the server on the port to stop and waits for the port to be free.
+# The token file is rewritten by the server on every start; it proves this request is local.
+stop_server() {
+  local n=0
+  curl -fsS --max-time 2 -X POST -H "X-DMBoard-Token: $(cat "$DATA/server.token" 2>/dev/null)" "http://127.0.0.1:$1/api/quit" >/dev/null 2>&1
+  while [ "$n" -lt 25 ] && port_busy "$1"; do sleep 0.2; n=$((n + 1)); done
+}
+
+# Foreground mode: stay for as long as the server does, and stop it when told to end.
+SERVER_PID=""
+finish() {
+  trap - TERM INT HUP
+  say "stopping DM Board on port $1"
+  stop_server "$1"
+  [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null
+  exit 0
+}
+attend() {
+  [ "$MODE" = "--foreground" ] || exit 0
+  trap "finish $1" TERM INT HUP
+  # `wait` returns as soon as a signal arrives; a plain `sleep` would hold the trap back.
+  while port_busy "$1"; do sleep 1 & wait $!; done
+  say "the server on port $1 has stopped"
+  exit 0
+}
+
+if [ "$MODE" = "--quit" ]; then
+  p=$DMBOARD_PORT
+  last=$((DMBOARD_PORT + 9))
+  while [ "$p" -le "$last" ]; do
+    if [ -n "$(probe "$p")" ]; then say "stopping DM Board on port $p"; stop_server "$p"; fi
+    p=$((p + 1))
+  done
+  exit 0
+fi
+
 # Client only: the server is on another machine, so just show it.
 if [ -n "$DMBOARD_SERVER" ]; then
   case "$DMBOARD_SERVER" in
@@ -94,6 +137,16 @@ if [ -n "$DMBOARD_SERVER" ]; then
   esac
   say "client only: using the DM Board at $DMBOARD_SERVER"
   open_dashboard "${DMBOARD_SERVER%/}/"
+  exit 0
+fi
+
+if [ "$MODE" = "--open" ]; then
+  p=$DMBOARD_PORT
+  last=$((DMBOARD_PORT + 9))
+  while [ "$p" -le "$last" ]; do
+    if [ -n "$(probe "$p")" ]; then open_dashboard "$p"; exit 0; fi
+    p=$((p + 1))
+  done
   exit 0
 fi
 
@@ -111,13 +164,10 @@ while [ "$p" -le "$last" ]; do
   health="$(probe "$p")"
   if [ -n "$health" ]; then
     case "$health" in
-      *"\"version\":\"$VERSION\""*) open_dashboard "$p"; exit 0 ;;
+      *"\"version\":\"$VERSION\""*) open_dashboard "$p"; attend "$p" ;;
     esac
     say "replacing an older DM Board server on port $p"
-    # The token file is rewritten by the server on every start; it proves this request is local.
-    curl -fsS --max-time 2 -X POST -H "X-DMBoard-Token: $(cat "$DATA/server.token" 2>/dev/null)" "http://127.0.0.1:$p/api/quit" >/dev/null 2>&1
-    n=0
-    while [ "$n" -lt 25 ] && port_busy "$p"; do sleep 0.2; n=$((n + 1)); done
+    stop_server "$p"
   fi
   if [ -z "$PORT" ] && ! port_busy "$p"; then PORT=$p; fi
   p=$((p + 1))
@@ -154,11 +204,13 @@ HOST="$DMBOARD_HOST" PORT="$PORT" BETTER_SQLITE3_BINDING="$RT/better_sqlite3.nod
   nohup "$NODE" "$RES/app/dist/index.cjs" >>"$LOG" 2>&1 </dev/null &
 PID=$!
 disown "$PID" 2>/dev/null
+SERVER_PID=$PID
+[ "$MODE" = "--foreground" ] && trap "finish $PORT" TERM INT HUP
 
 # 5. Wait until it answers, then open the dashboard.
 i=0
 while [ "$i" -lt 100 ]; do
-  if [ -n "$(probe "$PORT")" ]; then open_dashboard "$PORT"; exit 0; fi
+  if [ -n "$(probe "$PORT")" ]; then open_dashboard "$PORT"; attend "$PORT"; fi
   kill -0 "$PID" 2>/dev/null || fail "DM Board stopped while starting up."
   sleep 0.2
   i=$((i + 1))

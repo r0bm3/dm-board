@@ -94,11 +94,24 @@ app again to get the dashboard back; stop it from Settings > Quit DM Board.
 
 ## How each package starts
 
-- **macOS**: a universal native stub runs `Resources/launch.sh` (see `script/macos/README.md`).
+- **macOS**: a universal native stub (`script/macos/launcher.c`) is a small AppKit app. It
+  runs `Resources/launch.sh --foreground`, stays in the Dock while the server runs, reopens
+  the dashboard when its icon is clicked, and stops the server when it is quit (see
+  `script/macos/README.md`).
 - **Windows**: `DM Board.exe` is a small windowed stub (`script/windows/stub.c`) that runs
-  `runtime\node.exe app\launcher.cjs` hidden. The launcher starts the server detached and exits.
+  `runtime\node.exe app\launcher.cjs --foreground` hidden and shows an icon in the
+  notification area: left click opens the dashboard, the right-click menu has
+  **Quit DM Board**, which stops the server. A second start only reopens the dashboard.
+  With arguments (`--quit`, `--no-browser`) it passes them to the launcher and returns.
 - **Flatpak**: `/app/bin/dm-board` runs the same `launcher.cjs`, which stays in the
-  foreground because a Flatpak sandbox ends with its first process.
+  foreground because a Flatpak sandbox ends with its first process. There is no window
+  and no tray icon (that would need a D-Bus StatusNotifier implementation); the menu
+  entry has the actions **Open Dashboard** and **Quit DM Board** instead.
+
+The icon is a d20 drawn by `python3 script/icons/make-icons.py` (needs Pillow and a
+Chromium to rasterise), which writes `script/icons/d20.svg` and every icon file the
+packages and the web client use. The generated files are committed; the package scripts
+do not run it.
 
 `script/desktop/launcher.cjs` is shared by Windows and Linux. A second launch finds the
 running server through `/api/health` and only opens the browser; a server from another

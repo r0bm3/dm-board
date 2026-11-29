@@ -9,3 +9,12 @@ Terminal=false
 StartupNotify=false
 Categories=Game;RolePlaying;
 Keywords=dnd;dungeons;dragons;soundboard;dice;
+Actions=Open;Quit;
+
+[Desktop Action Open]
+Name=Open Dashboard
+Exec=dm-board
+
+[Desktop Action Quit]
+Name=Quit DM Board
+Exec=dm-board --quit

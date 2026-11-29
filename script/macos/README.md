@@ -7,9 +7,11 @@ holding `DM Board.app` and an Applications shortcut. It runs on Linux without ro
 
 ```
 DM Board.app/Contents/
-  Info.plist                 LSUIElement (no Dock icon), arm64 preferred, macOS 11+
-  MacOS/DM Board             universal native stub (launcher.c) -> runs launch.sh
-  Resources/launch.sh        starts the server, opens the browser, exits
+  Info.plist                 regular app (Dock icon), arm64 preferred, macOS 11+
+  MacOS/DM Board             universal native stub (launcher.c): a small AppKit app
+                             that runs launch.sh --foreground and stays in the Dock
+  Resources/launch.sh        starts the server, opens the browser, waits for the server
+  Resources/AppIcon.icns     the d20 icon (script/icons/make-icons.py)
   Resources/app/dist         server bundle (index.cjs) and web client (public/)
   Resources/app/node_modules run-time modules that are not compiled into the bundle
   Resources/runtime/<arch>   node.gz, better_sqlite3.node.gz, SHA256SUMS (arm64 and x64)

@@ -14,6 +14,10 @@ bad() { failn=$((failn + 1)); echo "  FAIL  $1"; }
 check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 health() { curl -fsS --max-time 2 http://127.0.0.1:8420/api/health 2>/dev/null; }
 servers() { pgrep -f "app/dist/index.cjs" | wc -l | tr -d ' '; }
+# The program in the Dock. It stays for as long as the server runs.
+appup() { pgrep -x "DM Board" >/dev/null; }
+appgone() { for i in $(seq 40); do appup || return 0; sleep 0.5; done; return 1; }
+opened() { local n; n="$(grep -c '\[launcher\] opened http://127.0.0.1:8420/' "$LOG" 2>/dev/null)"; echo "${n:-0}"; }
 shot() { screencapture -x "$EV/$1.png" 2>/dev/null || true; }
 
 echo "machine: $(sw_vers -productName) $(sw_vers -productVersion), $(uname -m)"
@@ -75,23 +79,47 @@ check "a bundled sound is served" "[ \"\$(curl -s -o /dev/null -w '%{http_code}'
 for i in $(seq 20); do grep -q '\[launcher\] opened http://127.0.0.1:8420/' "$LOG" && break; sleep 1; done
 grep '\[launcher\]' "$LOG" | sed 's/^/    /'
 check "launcher opened a browser" "grep -q '\[launcher\] opened http://127.0.0.1:8420/' '$LOG'"
+check "the app stays running with the server" "appup"
+lsappinfo info -only ApplicationType "DM Board" 2>&1 | sed 's/^/    /'
+lsappinfo list 2>/dev/null | grep -A6 '"DM Board"' | sed 's/^/    /'
+check "it is a regular app with a Dock icon" "{ lsappinfo info -only ApplicationType 'DM Board'; lsappinfo list | grep -A6 '\"DM Board\"'; } 2>/dev/null | grep -qi foreground"
 sleep 15; shot dashboard
 echo "    browsers running: $(pgrep -lf -i 'firefox|Google Chrome' | awk '{print $2}' | sort -u | tr '\n' ' ')"
 
 echo "second launch"
-open "$APP"; sleep 4
-check "still exactly one server" "[ \"$(servers)\" = 1 ]"
+before=$(opened)
+open "$APP"; sleep 6
+check "still exactly one server and one app" "[ \"\$(servers)\" = 1 ] && [ \"\$(pgrep -x 'DM Board' | wc -l | tr -d ' ')\" = 1 ]"
+check "the dashboard was opened again ($before -> $(opened))" "[ \"\$(opened)\" -gt $before ]"
 
 echo "quit"
 check "quit request accepted" "[ \"\$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8420/api/quit)\" = 200 ]"
-sleep 2
+appgone
 check "server stopped" "[ \"\$(servers)\" = 0 ] && [ -z \"\$(health)\" ]"
+check "the app left the Dock with it" "! appup"
+
+echo "quit from the Dock"
+open "$APP"
+for i in $(seq 30); do [ -n "$(health)" ] && break; sleep 1; done
+check "starts again" "[ -n \"\$(health)\" ] && appup"
+# What Quit in the Dock menu, Cmd-Q and logging out send.
+osascript -e 'with timeout of 30 seconds' -e 'tell application "DM Board" to quit' -e 'end timeout' 2>&1 | sed 's/^/    /'
+appgone
+check "quitting the app stops the server" "[ \"\$(servers)\" = 0 ] && [ -z \"\$(health)\" ]"
+check "and the app ends" "! appup"
+
+echo "the app is told to end (kill)"
+open "$APP"
+for i in $(seq 30); do [ -n "$(health)" ] && break; sleep 1; done
+check "starts again" "[ -n \"\$(health)\" ] && appup"
+pkill -TERM -x "DM Board"; appgone
+check "the server is stopped on the way out" "[ \"\$(servers)\" = 0 ] && [ -z \"\$(health)\" ] && ! appup"
 
 echo "relaunch keeps data"
 open "$APP"
 for i in $(seq 30); do [ -n "$(health)" ] && break; sleep 1; done
 check "starts again with the same data" "[ -n \"\$(health)\" ] && [ -f '$DATA/data.db' ]"
-curl -s -X POST http://127.0.0.1:8420/api/quit >/dev/null; sleep 1
+curl -s -X POST http://127.0.0.1:8420/api/quit >/dev/null; appgone
 
 echo "this Mac as the server for other devices"
 IP="$("$rt/node" -p 'const a=Object.values(require("os").networkInterfaces()).flat().filter(a=>!a.internal&&a.family==="IPv4").map(a=>a.address);a.find(x=>!x.startsWith("169.254."))||a[0]||""')"
@@ -110,7 +138,8 @@ if [ -n "$IP" ]; then
   rm -f "$EV/../jar"
 fi
 check "the launcher's token stops the server" "[ \"\$(curl -s -o /dev/null -w '%{http_code}' -X POST -H \"X-DMBoard-Token: \$(cat \"$DATA/server.token\")\" http://127.0.0.1:8420/api/quit)\" = 200 ]"
-rm -f "$DATA/config.env"; sleep 2
+rm -f "$DATA/config.env"; appgone
+check "the app has ended" "! appup"
 
 echo "full server check with the shipped runtime (same machine and separate machines)"
 "$rt/node" script/desktop/server-check.mjs --entry "$APP/Contents/Resources/app/dist/index.cjs" --binding "$rt/better_sqlite3.node"

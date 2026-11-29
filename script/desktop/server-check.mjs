@@ -135,6 +135,29 @@ async function main() {
   check("byte ranges work (seeking and looping)", part.status === 206 && part.buf.equals(clip.subarray(100, 200)), `HTTP ${part.status}`);
   const shell = await request(`${local}/`);
   check("dashboard page is served", shell.status === 200 && /<div id="root"/.test(shell.buf.toString()));
+
+  // Start-up settings: the Settings screen reads and rewrites config.env in the data folder.
+  const cfgFile = path.join(DATA, "config.env");
+  fs.writeFileSync(cfgFile, "# my notes\nDMBOARD_ACME_DOMAIN=board.example.org\nDMBOARD_ACME_DNS_TOKEN=secret-token\nDMBOARD_PORT=8420   # the usual\n");
+  const startup = await request(`${local}/api/config`);
+  const field = (r, key) => r.json?.fields?.find((f) => f.key === key);
+  check("settings: the local browser may edit them", startup.status === 200 && startup.json?.editable === true && startup.json?.pending === false && startup.json?.fields?.length >= 8, `HTTP ${startup.status}`);
+  check("settings: values come from config.env, defaults otherwise", field(startup, "DMBOARD_PORT")?.value === "8420" && field(startup, "DMBOARD_BROWSER")?.value === "auto" && field(startup, "DMBOARD_TLS")?.value === "auto");
+  check("settings: other lines are listed, secrets hidden", startup.json?.other?.some((o) => o.key === "DMBOARD_ACME_DOMAIN" && o.value === "board.example.org") && startup.json?.other?.some((o) => o.key === "DMBOARD_ACME_DNS_TOKEN" && o.value === "(hidden)"));
+  const browserPath = WIN ? "C:\\Program Files\\Some Browser\\browser.exe" : "/opt/Some Browser/browser";
+  const saved = await request(`${local}/api/config`, { method: "PUT", body: { values: { DMBOARD_BROWSER: browserPath, DMBOARD_PORT: "8431", DMBOARD_HOST: "0.0.0.0", DMBOARD_TLS: "off", DMBOARD_ACCESS: "strict" } } });
+  const text = fs.readFileSync(cfgFile, "utf8");
+  check("settings: a save is written to config.env", saved.status === 200 && text.includes(`DMBOARD_BROWSER='${browserPath}'\n`) && text.includes("DMBOARD_PORT=8431\n") && text.includes("DMBOARD_HOST=0.0.0.0\n") && text.includes("DMBOARD_TLS=off\n") && text.includes("DMBOARD_ACCESS=strict\n"), text.replace(/\n/g, " | "));
+  check("settings: comments and other lines are kept", text.startsWith("# my notes\nDMBOARD_ACME_DOMAIN=board.example.org\nDMBOARD_ACME_DNS_TOKEN=secret-token\n"));
+  check("settings: a save waits for the next start", saved.json?.pending === true && field(saved, "DMBOARD_BROWSER")?.value === browserPath && field(saved, "DMBOARD_HOST")?.value === "0.0.0.0");
+  const wrong = await request(`${local}/api/config`, { method: "PUT", body: { values: { DMBOARD_PORT: "80", DMBOARD_SERVER: "192.168.1.20", DMBOARD_ACCESS: "anyone", DMBOARD_TLS_CERT: path.join(DATA, "data.db") } } });
+  check("settings: unusable values are refused, field by field", wrong.status === 400 && !!wrong.json?.errors?.DMBOARD_PORT && !!wrong.json?.errors?.DMBOARD_SERVER && !!wrong.json?.errors?.DMBOARD_ACCESS && !!wrong.json?.errors?.DMBOARD_TLS_KEY && fs.readFileSync(cfgFile, "utf8") === text, JSON.stringify(wrong.json?.errors));
+  check("settings: a value cannot smuggle in a second line or a quote", (await request(`${local}/api/config`, { method: "PUT", body: { values: { DMBOARD_BROWSER: "x'; touch /tmp/owned; '" } } })).status === 400
+    && (await request(`${local}/api/config`, { method: "PUT", body: { values: { DMBOARD_BROWSER: "a\nDMBOARD_ACCESS=open" } } })).status === 400 && fs.readFileSync(cfgFile, "utf8") === text);
+  check("settings: unknown names are refused", (await request(`${local}/api/config`, { method: "PUT", body: { values: { DMBOARD_ACME_DNS_TOKEN: "x" } } })).status === 400);
+  const back = await request(`${local}/api/config`, { method: "PUT", body: { values: { DMBOARD_BROWSER: "auto", DMBOARD_PORT: "", DMBOARD_HOST: "127.0.0.1", DMBOARD_TLS: "auto", DMBOARD_ACCESS: "code" } } });
+  check("settings: going back to the defaults removes the lines", back.status === 200 && back.json?.pending === false && fs.readFileSync(cfgFile, "utf8") === "# my notes\nDMBOARD_ACME_DOMAIN=board.example.org\nDMBOARD_ACME_DNS_TOKEN=secret-token\n", fs.readFileSync(cfgFile, "utf8").replace(/\n/g, " | "));
+  fs.rmSync(cfgFile, { force: true });
   const pack = await request(`${local}/packs/folk-horror/index.json`);
   const anyStatic = await request(`${local}/favicon.png`);
   check("static files are served", anyStatic.status === 200, `favicon ${anyStatic.status}, pack index ${pack.status}`);
@@ -186,6 +209,9 @@ async function main() {
     const up2 = await request(`${lanHttps}/api/assets?kind=audio&name=Remote%20clip`, { method: "POST", cookie, headers: { "Content-Type": "audio/wav", Origin: lanHttps }, body: clip });
     check("signed in: uploads work from the other device", up2.status === 200 && up2.json?.id > 0, `HTTP ${up2.status}`);
     check("signed in: another site's POST is still refused", (await request(`${lanHttps}/api/events`, { method: "POST", cookie, headers: { Origin: "https://evil.example" }, body: { tableName: "x", text: "y" } })).status === 403);
+    const farCfg = await request(`${lanHttps}/api/config`, { cookie });
+    check("a remote browser can read the start-up settings but not change them", farCfg.status === 200 && farCfg.json?.editable === false
+      && (await request(`${lanHttps}/api/config`, { method: "PUT", cookie, headers: { Origin: lanHttps }, body: { values: { DMBOARD_ACCESS: "open" } } })).status === 403 && !fs.existsSync(path.join(DATA, "config.env")));
     check("a remote browser cannot stop the server", (await request(`${lanHttps}/api/quit`, { method: "POST", cookie })).status === 403);
     const jn = await request(`${lanHttps}/join?code=${code}&to=player`);
     check("the join link signs a device in and goes to the table display", jn.status === 302 && jn.headers.location === "/#/player/tv" && /dmboard_session=\S+/.test(String(jn.headers["set-cookie"] ?? "")));

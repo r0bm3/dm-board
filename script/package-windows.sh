@@ -57,7 +57,7 @@ IFS=. read -r V1 V2 V3 _ <<<"$VERSION.0.0"
 mkdir -p "$WORK/stub"
 sed "s/@V1@/$V1/; s/@V2@/$V2/; s/@V3@/${V3%%[!0-9]*}/; s/@VERSION@/$VERSION/g" "$SRC/app.rc.in" > "$WORK/stub/app.rc"
 cp "$SRC/app.ico" "$WORK/stub/app.ico"
-(cd "$WORK/stub" && $ZIG cc -target x86_64-windows-gnu -Os -s -Wl,--subsystem,windows -o "$STAGE/DM Board.exe" "$SRC/stub.c" app.rc)
+(cd "$WORK/stub" && $ZIG cc -target x86_64-windows-gnu -Os -s -Wl,--subsystem,windows -o "$STAGE/DM Board.exe" "$SRC/stub.c" app.rc -lshell32 -luser32)
 rm -f "$STAGE"/*.pdb
 
 step "Checking the program folder"

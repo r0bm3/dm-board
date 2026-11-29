@@ -32,6 +32,7 @@ DM Board is free software under the GNU General Public License, version 3 or lat
 
 ## Contents
 
+- [A quick tour](#a-quick-tour)
 - [Features](#features)
 - [Install](#install)
 - [Browsers](#browsers)
@@ -49,6 +50,59 @@ DM Board is free software under the GNU General Public License, version 3 or lat
 - [Troubleshooting](#troubleshooting)
 - [Sounds and credits](#sounds-and-credits)
 - [Licence and trademarks](#licence-and-trademarks)
+
+## A quick tour
+
+The screenshots show version 1.3.0 in Chromium with made-up characters and a map drawn
+for this page.
+
+**Dashboard.** The soundboard, dice, random events and timers of the current scene on
+one screen.
+
+![Dashboard with the current scene's sounds, the dice roller and the random event timer](docs/images/dashboard.webp)
+
+**Soundboard.** Scenes with their own music, ambience and one-shot triggers, the
+bundled folk-horror library underneath, and **Stop all** always in the top bar.
+
+![Soundboard showing the Crooked House scene with a music loop and two ambience loops playing](docs/images/soundboard.webp)
+
+**Timers and random events.** Any number of countdowns and stopwatches, and a timer
+that draws an event from the tables you switch on at a random moment in the range you set.
+
+![Random event timer with its event tables and log, next to four running timers](docs/images/timers-events.webp)
+
+**Dice.** Click dice or type a formula such as `2d8+3d6+1d4+3`, with advantage,
+disadvantage and saved rolls.
+
+![Dice roller with a formula, quick-roll buttons and the roll history](docs/images/dice.webp)
+
+**Maps.** Your own map images with a grid, fog of war you paint away, and tokens for
+the party and monsters.
+
+![Map screen with fog of war partly revealed and five tokens on a dungeon map](docs/images/maps.webp)
+
+**Player page and table display.** Players open a link on their phone and see only
+what has been revealed; the table display shows the same on a TV or second screen.
+
+<p>
+  <img src="docs/images/player-phone.webp" alt="Player page on a phone showing the revealed part of the map and the player's hit points" width="24%">
+  <img src="docs/images/table-display.webp" alt="Table display showing the revealed part of the map with tokens" width="74%">
+</p>
+
+**Party and initiative.** Characters by hand or from D&D Beyond, and an initiative
+tracker with hit points and conditions.
+
+![Party list with four characters next to the initiative order of a fight with three ghouls](docs/images/party-initiative.webp)
+
+**Compendium.** Search monsters, magic items, equipment and spells from D&D Beyond
+and open an entry without leaving the board.
+
+![Compendium search for fire with the Fireball spell open](docs/images/compendium.webp)
+
+**Start-up settings.** The browser, port, network access and HTTPS options, without
+editing a file.
+
+![Start-up settings panel with drop-down menus, check boxes and text fields](docs/images/settings.webp)
 
 ## Features
 
@@ -150,8 +204,9 @@ each system shows a warning the first time.
    `xattr -cr` removes the "downloaded from the internet" flag from the app, which is
    what triggers the check.
 
-DM Board has no Dock icon and no window of its own. It starts the server in the
-background and opens the dashboard in your browser.
+DM Board has no window of its own: it starts the server and opens the dashboard in
+your browser. It stays in the Dock while the server runs. Click the Dock icon to bring
+the dashboard back, and quit it there (or with Cmd-Q) to stop the server.
 
 ### Windows
 
@@ -195,7 +250,16 @@ flatpak override --user --talk-name=org.freedesktop.Flatpak com.dmboard.DMBoard
 
 On every system the server keeps running after you close the browser tab, so sounds
 and timers are not cut off by a stray click. Open DM Board again to get the dashboard
-back. To stop the server, use **Settings > Desktop app > Quit DM Board**.
+back. To stop everything:
+
+- **macOS**: quit DM Board from its Dock icon, its menu, or with Cmd-Q.
+- **Windows**: right-click the d20 icon in the notification area (next to the clock,
+  possibly behind the **^** arrow) and choose **Quit DM Board**. A left click on the
+  icon opens the dashboard.
+- **Linux**: right-click DM Board in the applications menu and choose **Quit DM Board**,
+  or run `flatpak run com.dmboard.DMBoard --quit`. The Flatpak has no window, so there
+  is no panel or tray icon while it runs.
+- **Anywhere**: **Settings > Desktop app > Quit DM Board** in the dashboard.
 
 ## Browsers
 
@@ -521,8 +585,24 @@ back up or move your setup, copy that folder while DM Board is not running.
 
 ## Configuration
 
-Create `config.env` in the data folder to change the defaults, one setting per line.
-Everything is optional.
+The start-up settings are on the **Settings** screen under **Start-up settings**:
+drop-down menus for the browser and for who needs the access code, check boxes for
+network access and HTTPS, and text fields for the port, the certificate paths and a
+custom browser. Each field has **Use the default**.
+
+- Changes are saved to `config.env` in the data folder and take effect the next time
+  DM Board starts. The panel says when a restart is pending and has a button to quit.
+- They can only be changed in a browser on the machine that runs DM Board, and only in
+  the installed app. Other devices see the values but cannot edit them, because one of
+  the fields names the program to start as the browser. With `DMBOARD_ACCESS=strict`
+  the panel is read-only as well.
+- Putting an address in **Use a DM Board on another machine** turns this machine into
+  a client only. Its own board, and with it this panel, no longer opens; remove the
+  `DMBOARD_SERVER` line from `config.env` by hand to go back.
+- The Let's Encrypt settings stay under **Settings > Other devices**.
+
+The same file can be written by hand, one setting per line. Everything is optional,
+and comments and lines the panel does not know are kept when it saves.
 
 ```sh
 DMBOARD_PORT=8420       # first port to try; the next nine are tried if it is busy
@@ -650,7 +730,8 @@ directory. `npm run dev` skips the access code, so keep it on `127.0.0.1`.
 client/                React front end (Vite, Tailwind, shadcn/ui, wouter hash routing)
   src/pages/           Maps, Party, PlayerView, Settings and the simple page wrappers
   src/components/      Sounds, Timers, Dice, Initiative, Compendium, MapStage, Shell,
-                       AccessGate (the access-code prompt)
+                       AccessGate (the access-code prompt), ConfigPanel (start-up
+                       settings)
   src/lib/             audio engine, dice parser, event tables, scenes, sound pack index
   src/data/            folk-horror.json: the sound pack with per-file credits
   public/packs/        the bundled audio files
@@ -660,6 +741,7 @@ server/                Express server
                        data folder, signals, file locks, network addresses, quit token
   network.ts           same-machine and separate-machine modes: binding, HTTP and
                        HTTPS on one port, certificate, access code, sessions
+  config.ts            start-up settings: reads, checks and rewrites config.env
   routes.ts            REST API (assets, events, party, scenes, storage)
   table.ts             the shared table: map, fog, tokens, shared audio, pings, and
                        the event stream that keeps the player pages current
@@ -670,10 +752,14 @@ shared/schema.ts       database tables and shared types
 script/                packaging and tests (see below)
   desktop/launcher.cjs     launcher for Windows and Linux
   macos/launch.sh          launcher for macOS
+  macos/launcher.c         the macOS app in the Dock; windows/stub.c is the Windows
+                           notification-area icon
+  icons/make-icons.py      draws the d20 icon and writes every icon file from it
   desktop/server-check.mjs server checks for both layouts, on any system
   desktop/browser-smoke.mjs  walk-through in a real Firefox or Chrome
   ci/                      tests run against the installed packages on each system
 .github/workflows/     builds the packages and tests them on each operating system
+docs/images/           the screenshots in this file
 PACKAGING.md           how the three packages are built and how they start
 LICENSE                GNU General Public License, version 3
 ```
@@ -738,9 +824,9 @@ on the repository's [Actions](../../actions) page.
 
 | Job | Machine | What it does |
 | --- | --- | --- |
-| macOS, Apple Silicon | `macos-26` | Verifies and mounts the disk image, copies the app to Applications, checks the seal with Apple's `codesign`, launches it, checks the native stub runs for that CPU, quits, relaunches, then repeats the launch as a network server |
+| macOS, Apple Silicon | `macos-26` | Verifies and mounts the disk image, copies the app to Applications, checks the seal with Apple's `codesign`, launches it, checks the native stub runs for that CPU and stays in the Dock list of running apps, a second launch reopens the dashboard, quitting the app the way the Dock does stops the server, relaunches, then repeats the launch as a network server |
 | macOS, Intel | `macos-15-intel` | The same, on an Intel Mac |
-| Windows | `windows-2025` | Silent install without administrator rights, shortcuts and apps-list entry, launch, second launch, quit, network server mode, client-only mode, upgrade over a running copy, uninstall |
+| Windows | `windows-2025` | Silent install without administrator rights, shortcuts and apps-list entry, launch, the notification-area icon stays while the server runs, second launch, quit from the icon, network server mode, client-only mode, upgrade over a running copy, uninstall |
 | Built on a Mac | `macos-26` | Runs `script/macos/build-on-mac.sh` with a private copy of Node.js, then puts the disk image it produced through the same install-and-run test |
 | Linux | `ubuntu-24.04` | Installs the Flatpak bundle for the current user with the runtime from Flathub, checks the sandbox permissions, launch, second launch, quit, network server mode inside the sandbox, uninstall |
 
@@ -760,6 +846,9 @@ the package** (`script/desktop/server-check.mjs`)
   and signed-in devices are still there afterwards. A new code signs devices out.
 - Configuration: `HOST=0.0.0.0`, `DMBOARD_ACCESS=strict` and `DMBOARD_TLS=off` behave
   as documented.
+- Start-up settings: values are read from `config.env`, bad values are refused field
+  by field, a save keeps comments and unknown lines, defaults are removed from the
+  file, and another device or a server that is not the installed app cannot edit.
 
 **Let's Encrypt option** (`script/desktop/acme-check.mjs`), on the build machine and on
 the macOS and Windows machines with the shipped Node.js. The certificate service is
@@ -797,6 +886,12 @@ modes, and a damaged install.
   account. The protocol is the same one Pebble speaks, but real-world DNS delays, rate
   limits and the two DNS providers' live services are not exercised, and no browser
   has been shown opening the board with a publicly trusted certificate.
+- **Clicking the icons.** On macOS the test asks the app to quit with an Apple event,
+  which is what the Dock sends; on Windows it sends the icon's window a close message.
+  Nobody clicked the Dock icon or the notification-area menu, and neither has been
+  looked at on a real desktop.
+- **The start-up settings screen in the packages.** It was run in Firefox and Chromium
+  on Linux against a server in packaged mode, not inside each installed package.
 - **Windows 10 and 11.** The Windows job runs on Windows Server 2025, which shares
   their core but is not the desktop edition.
 - **Two physical machines.** "Another device" in these tests is the same machine
@@ -821,6 +916,10 @@ modes, and a damaged install.
 - **Unsigned packages.** There is no Apple Developer ID, no notarization and no
   Windows code-signing certificate, so the first-launch warnings described under
   [Install](#install) cannot be avoided without paying for certificates.
+- **No tray icon on Linux.** The Flatpak has menu entries to open the dashboard and to
+  quit, but nothing in the panel while it runs.
+- **Start-up settings need a restart** and can only be changed on the machine that
+  runs DM Board.
 - **No automatic updates.** Install a newer package over the old one. Your data is kept.
 - **Windows on ARM and Linux on ARM** are not built.
 - **D&D Beyond** access is unofficial and can break whenever their site changes. The

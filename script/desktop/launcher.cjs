@@ -1,14 +1,17 @@
 // DM Board launcher for Windows and Linux (the macOS app uses script/macos/launch.sh).
 //
-// Starts the bundled server if it is not already running, opens the dashboard in the
-// browser, and exits. Running the app again just brings the dashboard back.
-// Inside a Flatpak the launcher stays in the foreground, because the sandbox ends as
-// soon as its first process does.
+// Starts the bundled server if it is not already running and opens the dashboard in the
+// browser. Running the app again just brings the dashboard back.
+// On Windows the stub (script/windows/stub.c) runs this with --foreground and shows the
+// notification-area icon; inside a Flatpak the launcher stays in the foreground as
+// well, because the sandbox ends as soon as its first process does.
 //
 //   launcher.cjs               start (or find) the server and open the dashboard
 //   launcher.cjs --no-browser  the same, without opening a browser
+//   launcher.cjs --open        open the dashboard only if a server is already running
 //   launcher.cjs --quit        stop a running server
-//   launcher.cjs --foreground  keep running until the server stops
+//   launcher.cjs --foreground  keep running until the server stops; stopping this
+//                              process stops the server
 //
 // Two layouts, chosen in <data>/config.env:
 //   this machine runs the server (default); DMBOARD_HOST=0.0.0.0 lets other devices in
@@ -260,6 +263,13 @@ function fail(msg) {
 
 // ---------------------------------------------------------------- main
 
+// Stays until the server on the port has stopped; being told to end stops it.
+async function attend(port) {
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => { stopServer(port); });
+  while (await portBusy(port)) await sleep(1000);
+  say(`the server on port ${port} has stopped`);
+}
+
 async function main() {
   try { fs.rmSync(LAST_ERROR, { force: true }); } catch { /* fine */ }
 
@@ -281,6 +291,14 @@ async function main() {
     return 0;
   }
 
+  // Bring back the dashboard of a DM Board that is running; start nothing.
+  if (ARGS.has("--open")) {
+    for (let p = FIRST_PORT; p <= LAST_PORT; p++) {
+      if (await probe(p)) { await openDashboard(p); break; }
+    }
+    return 0;
+  }
+
   // Keep the log from growing without bound.
   try { if (fs.statSync(LOG).size > 5 * 1024 * 1024) fs.renameSync(LOG, LOG + ".1"); } catch { /* no log yet */ }
 
@@ -290,7 +308,12 @@ async function main() {
   for (let p = FIRST_PORT; p <= LAST_PORT; p++) {
     const health = await probe(p);
     if (health) {
-      if (health.version === VERSION) { await openDashboard(p); return 0; }
+      if (health.version === VERSION) {
+        await openDashboard(p);
+        // Asked to stay (the icon in the notification area): keep that server company.
+        if (ARGS.has("--foreground")) await attend(p);
+        return 0;
+      }
       say(`replacing DM Board ${health.version} on port ${p}`);
       await stopServer(p);
     }
