@@ -70,6 +70,33 @@ check "--quit returns" "flatpak run '$ID' --quit"
 for i in $(seq 20); do kill -0 $run 2>/dev/null || break; sleep 0.5; done
 check "server and sandbox ended" "! kill -0 $run 2>/dev/null && [ -z \"\$(health)\" ]"
 
+echo "this machine as the server for other devices"
+IP="$(ip -4 -o addr show scope global | awk '{print $4}' | cut -d/ -f1 | head -1)"
+echo "    network address: ${IP:-none}"
+printf 'DMBOARD_HOST=0.0.0.0\nDMBOARD_BROWSER=none\n' > "$DATA/config.env"
+flatpak run "$ID" >>"$FAKE/run.log" 2>&1 & run=$!
+for i in $(seq 60); do [ -n "$(health)" ] && break; sleep 1; done
+check "starts with DMBOARD_HOST=0.0.0.0 inside the sandbox" "[ -n \"\$(health)\" ]"
+check "the log gives the access code" "grep -q 'access code for other devices: ....-....' '$LOG'"
+if [ -n "$IP" ]; then
+  check "HTTPS answers on the network address" "curl -ksf --max-time 5 https://$IP:8420/api/health | grep -q dm-board"
+  check "a request from the network address needs the access code" "[ \"\$(code -k --max-time 5 https://$IP:8420/api/party)\" = 401 ]"
+  CODE="$(grep -o 'access code for other devices: ....-....' "$LOG" | tail -1 | awk '{print $NF}')"
+  check "the access code signs that address in" "curl -ks -c '$FAKE/jar' -H 'Content-Type: application/json' -d '{\"code\":\"$CODE\"}' https://$IP:8420/api/access/login | grep -q ok && [ \"\$(code -k -b '$FAKE/jar' https://$IP:8420/api/party)\" = 200 ]"
+  # An upload lands in ~/.var/app/...: a path with a dot folder, which the server must still be able to send back.
+  printf 'RIFF%0200d' 0 > "$FAKE/clip.wav"
+  aid="$(curl -ks -b "$FAKE/jar" -H 'Content-Type: audio/wav' -H "Origin: https://$IP:8420" --data-binary "@$FAKE/clip.wav" "https://$IP:8420/api/assets?kind=audio&name=clip" | grep -o '"id":[0-9]*' | cut -d: -f2)"
+  check "audio uploaded from the other device plays back" "[ -n '$aid' ] && [ \"\$(code -k -b '$FAKE/jar' -H 'Range: bytes=0-9' https://$IP:8420/api/assets/$aid/file)\" = 206 ]"
+fi
+check "--quit returns" "flatpak run '$ID' --quit"
+for i in $(seq 20); do kill -0 $run 2>/dev/null || break; sleep 0.5; done
+rm -f "$DATA/config.env"
+
+echo "full server check inside the sandbox (same machine and separate machines)"
+flatpak run --command=/app/lib/dm-board/runtime/node --filesystem="$PWD/script/desktop:ro" "$ID" "$PWD/script/desktop/server-check.mjs" \
+  --entry /app/lib/dm-board/app/dist/index.cjs --binding /app/lib/dm-board/runtime/better_sqlite3.node
+check "server check passed" "[ $? = 0 ]"
+
 echo "opt-in: let the launcher pick Firefox on the host"
 flatpak override --user --talk-name=org.freedesktop.Flatpak "$ID"
 flatpak run "$ID" >>"$FAKE/run.log" 2>&1 & run=$!

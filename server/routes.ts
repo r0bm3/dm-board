@@ -5,13 +5,14 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { z } from "zod";
-import { storage, compendiumLite, compendiumDb, imageCache, storageStats, vacuum, sqlite } from "./storage";
+import { storage, compendiumLite, compendiumDb, imageCache, storageStats, vacuum } from "./storage";
 import { insertCustomEventSchema } from "@shared/schema";
 import type { DdbStatus, PlayerViewState, CharacterSummary, CompendiumSyncStatus } from "@shared/schema";
 import * as ddb from "./ddb";
 import * as comp from "./compendium";
+import { PACKAGED, APP_VERSION, UPLOAD_DIR, runtimeInfo, sendFileOptions, removeFile, shutdown, isLocalToken } from "./platform";
+import { isAuthorized, isLocalClient, POLICY } from "./network";
 
-const UPLOAD_DIR = path.resolve("uploads");
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 interface DdbLink { cookie: string; username: string | null; campaignId: number | null; campaignName: string | null; linkedAt: string; lastError?: string | null }
@@ -49,33 +50,22 @@ async function importCharacter(id: number, token?: string) {
 
 const fail = (res: Response, e: any, code = 400) => res.status(e?.status === 404 ? 404 : code).json({ message: e?.message ?? String(e) });
 
-const PACKAGED = process.env.DMBOARD_PACKAGED === "1";
-const APP_VERSION = process.env.DMBOARD_VERSION || "dev";
-
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
   // ---------- Desktop bundle ----------
-  if (PACKAGED) {
-    // By default the bundle only listens on loopback. Then refuse requests that arrive
-    // under another hostname (DNS rebinding) and state-changing requests sent by other
-    // websites. Skipped when the DM deliberately opens the board to the local network.
-    const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
-    const loopbackOnly = ["127.0.0.1", "localhost", "::1"].includes(process.env.HOST || "");
-    if (loopbackOnly) app.use((req, res, next) => {
-      if (!local.test(req.headers.host ?? "")) return res.status(403).json({ message: "Forbidden host" });
-      const origin = req.headers.origin;
-      if (origin && req.method !== "GET" && req.method !== "HEAD") {
-        let ok = false;
-        try { ok = local.test(new URL(origin).host); } catch {}
-        if (!ok) return res.status(403).json({ message: "Forbidden origin" });
-      }
-      next();
-    });
-    app.post("/api/quit", (_req, res) => {
-      res.json({ ok: true });
-      setTimeout(() => { try { sqlite.close(); } catch {} process.exit(0); }, 250);
-    });
-  }
-  app.get("/api/health", (_req, res) => res.json({ app: "dm-board", packaged: PACKAGED, version: APP_VERSION, dataDir: PACKAGED ? process.cwd() : null }));
+  // Only a browser on the server's own machine may stop it; a remote DM cannot start it again.
+  if (PACKAGED) app.post("/api/quit", (req, res) => {
+    const local = (POLICY !== "strict" && isLocalClient(req)) || isLocalToken(req.headers["x-dmboard-token"]);
+    if (!local) return res.status(403).json({ message: "Only the computer DM Board runs on can stop it." });
+    res.json({ ok: true });
+    setTimeout(() => shutdown("quit requested"), 250);
+  });
+  // Anyone may ask whether this is DM Board; where it keeps its files is for the DM only.
+  app.get("/api/health", (req, res) => {
+    const base = { app: "dm-board", packaged: PACKAGED, version: APP_VERSION };
+    if (!isAuthorized(req)) return res.json({ ...base, dataDir: null });
+    const info = runtimeInfo();
+    res.json({ ...base, ...info, dataDir: PACKAGED ? info.dataDir : null, canQuit: PACKAGED && POLICY !== "strict" && isLocalClient(req) });
+  });
 
   // ---------- Assets (maps + audio) ----------
   app.get("/api/assets", (req, res) => res.json(storage.listAssets(req.query.kind as string | undefined)));
@@ -111,7 +101,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.delete("/api/assets/:id", (req, res) => {
     const a = storage.getAsset(Number(req.params.id));
-    if (a) { if (a.filename) { try { fs.unlinkSync(path.join(UPLOAD_DIR, a.filename)); } catch {} } storage.deleteAsset(a.id); }
+    if (a) { if (a.filename) removeFile(path.join(UPLOAD_DIR, a.filename)); storage.deleteAsset(a.id); }
     res.json({ ok: true });
   });
 
@@ -123,7 +113,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     res.type(a.mime);
     if (a.data) return res.send(a.data);
     if (!a.filename) return res.status(404).end();
-    res.sendFile(path.join(UPLOAD_DIR, a.filename), { acceptRanges: true });
+    const f = sendFileOptions(path.join(UPLOAD_DIR, a.filename));
+    res.sendFile(f.name, f.options);
   });
 
   // ---------- Custom events ----------

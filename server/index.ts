@@ -4,6 +4,9 @@ import type { Request } from 'express';
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "node:http";
+import { installAccessControl, startListening, stopListening } from "./network";
+import { PACKAGED, installSignalHandlers, onShutdown, writeLocalToken, removeLocalToken } from "./platform";
+import { sqlite } from "./storage";
 
 const app = express();
 const httpServer = createServer(app);
@@ -64,6 +67,8 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  // Before any route: decides which requests are allowed in at all.
+  installAccessControl(app);
   await registerRoutes(httpServer, app);
 
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
@@ -89,26 +94,11 @@ app.use((req, res, next) => {
     await setupVite(httpServer, app);
   }
 
-  // ALWAYS serve the app on the port specified in the environment variable PORT
-  // Other ports are firewalled. Default to 5000 if not specified.
-  // this serves both the API and the client.
-  // It is the only port that is not firewalled.
-  const port = parseInt(process.env.PORT || "5000", 10);
-  // HOST lets the desktop bundle bind to loopback only. reusePort is not
-  // supported on macOS (listen fails with ENOTSUP), so only ask for it on Linux.
-  const host = process.env.HOST || "0.0.0.0";
-  httpServer.on("error", (err: NodeJS.ErrnoException) => {
-    console.error(`listen failed on ${host}:${port}: ${err.code ?? err.message}`);
-    process.exit(err.code === "EADDRINUSE" ? 98 : 1);
-  });
-  httpServer.listen(
-    {
-      port,
-      host,
-      ...(process.platform === "linux" ? { reusePort: true } : {}),
-    },
-    () => {
-      log(`serving on ${host}:${port}`);
-    },
-  );
+  // PORT and HOST come from the environment (the desktop launchers set both). The
+  // listener, HTTPS and the choice between "this machine only" and "other devices too"
+  // live in network.ts.
+  if (PACKAGED) { writeLocalToken(); onShutdown(removeLocalToken); }
+  onShutdown(() => { stopListening(); try { sqlite.close(); } catch { /* already closed */ } });
+  installSignalHandlers();
+  await startListening(httpServer, app);
 })();

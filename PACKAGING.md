@@ -26,14 +26,32 @@ to the system default browser.
 
 ```
 DMBOARD_PORT=8420        # first port to try (the next nine are tried after it)
-DMBOARD_HOST=0.0.0.0     # let other devices on the network reach the board
-DMBOARD_BROWSER=auto     # auto | firefox | chrome | default
-                         # or a bundle id (macOS) / full path to a browser (Windows)
+DMBOARD_HOST=0.0.0.0     # this machine is a server for other devices on the network
+DMBOARD_BROWSER=auto     # auto | firefox | chrome | default | none
+                         # or a bundle id (macOS) / full path to a browser (Windows, Linux)
+DMBOARD_SERVER=          # https://address:8420 of a board on another machine (client only)
+DMBOARD_ACCESS=code      # code | strict | open: who has to enter the access code
+DMBOARD_TLS=auto         # auto | off; DMBOARD_TLS_CERT and DMBOARD_TLS_KEY name your own PEM files
 ```
+
+## Server and client
+
+The server part is the same code on all three systems; what differs between them is
+kept in `server/platform.ts`. `server/network.ts` decides where the server listens
+and who gets in:
+
+- **Same machine** (default): bound to `127.0.0.1`, no access code.
+- **Separate machines**: switched on under Settings > Other devices or with
+  `DMBOARD_HOST=0.0.0.0`. The same port then answers HTTP and HTTPS, other devices
+  enter an access code once, and the server's own browser stays exempt.
+- **Client only**: `DMBOARD_SERVER=<address>` makes the launcher open a browser at a
+  board on another machine without starting a server.
+
+The README section "Same machine or separate machines" is the user-facing guide.
 
 ## Where things live
 
-| | Program | Data (`data.db`, `uploads/`, `config.env`) | Log |
+| | Program | Data (`data.db`, `uploads/`, `tls/`, `config.env`) | Log |
 | --- | --- | --- | --- |
 | macOS | `/Applications/DM Board.app` | `~/Library/Application Support/DM Board` | `~/Library/Logs/DM Board/server.log` |
 | Windows | `%LOCALAPPDATA%\Programs\DM Board` | `%LOCALAPPDATA%\DM Board` | `%LOCALAPPDATA%\DM Board\logs\server.log` |
@@ -103,7 +121,14 @@ Tests that run on Linux without the target system:
 ```
 script/macos/test-launcher.sh ".package-macos/stage/DM Board.app"
 STAGE_ONLY=1 script/package-flatpak.sh && script/desktop/test-launcher.sh .package-flatpak/stage
+node script/desktop/server-check.mjs          # both layouts against dist/index.cjs
 node script/desktop/browser-smoke.mjs http://127.0.0.1:8420 firefox,chrome
 ```
 
 Tests that need the target system are in `script/ci/` and run from the workflow.
+
+## Licence
+
+DM Board is released under the GNU General Public License, version 3 or later
+(`LICENSE`). Each package carries that text in its `LICENSES` folder next to the
+licences of Node.js and better-sqlite3.

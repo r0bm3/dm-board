@@ -20,7 +20,7 @@ VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "FileDescription" "${APP} Setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
-VIAddVersionKey "LegalCopyright" "DM Board. Bundles Node.js and third-party sounds; see the LICENSES folder."
+VIAddVersionKey "LegalCopyright" "DM Board is free software under the GNU GPL version 3 or later. See the LICENSES folder."
 
 !include "MUI2.nsh"
 !define MUI_ICON "${SRC}\app.ico"

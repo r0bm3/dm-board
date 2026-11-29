@@ -65,6 +65,41 @@ Write-Host "quit"
 Check "--quit returns" { (Run $exe @("--quit") 60) -eq 0 }
 Check "server stopped" { (Servers) -eq 0 -and -not (Health) }
 
+Write-Host "this PC as the server for other devices"
+$ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" } | Select-Object -First 1).IPAddress
+Write-Host "    network address: $ip"
+Set-Content -Path (Join-Path $data "config.env") -Value "DMBOARD_HOST=0.0.0.0", "DMBOARD_BROWSER=none" -Encoding ascii
+Check "starts with DMBOARD_HOST=0.0.0.0" { (Run $exe $null 120) -eq 0 -and (Health) }
+$codeLine = Select-String -Path $log -Pattern "access code for other devices: (....-....)" | Select-Object -Last 1
+Check "the log gives the access code" { [bool]$codeLine }
+if ($ip -and $codeLine) {
+  $code = $codeLine.Matches[0].Groups[1].Value
+  $jar = Join-Path $env:TEMP "dmboard-jar.txt"
+  $body = Join-Path $env:TEMP "dmboard-login.json"
+  Set-Content -Path $body -Value "{`"code`":`"$code`"}" -Encoding ascii -NoNewline
+  Check "HTTPS answers on the network address" { (curl.exe -ks --max-time 5 "https://${ip}:8420/api/health") -match "dm-board" }
+  Check "a request from the network address needs the access code" { (curl.exe -ks -o NUL -w "%{http_code}" --max-time 5 "https://${ip}:8420/api/party") -eq "401" }
+  Check "the access code signs that address in" {
+    $r = curl.exe -ks -c $jar -H "Content-Type: application/json" --data-binary "@$body" "https://${ip}:8420/api/access/login"
+    ($r -match "ok") -and ((curl.exe -ks -b $jar -o NUL -w "%{http_code}" "https://${ip}:8420/api/party") -eq "200")
+  }
+  Remove-Item $jar, $body -ErrorAction SilentlyContinue
+}
+Check "--quit returns" { (Run $exe @("--quit") 60) -eq 0 }
+Check "server stopped" { (Servers) -eq 0 }
+Remove-Item (Join-Path $data "config.env")
+
+Write-Host "this PC as a client only"
+Set-Content -Path (Join-Path $data "config.env") -Value "DMBOARD_SERVER=https://192.0.2.10:8420", "DMBOARD_BROWSER=none" -Encoding ascii
+Check "launcher returns without starting a server" { (Run $exe $null 60) -eq 0 -and (Servers) -eq 0 }
+Check "the log names the other machine" { [bool](Select-String -Path $log -Pattern "client only: using the DM Board at https://192.0.2.10:8420" -Quiet) }
+Remove-Item (Join-Path $data "config.env")
+
+Write-Host "full server check with the shipped runtime (same machine and separate machines)"
+& (Join-Path $dir "runtime\node.exe") script\desktop\server-check.mjs --entry (Join-Path $dir "app\dist\index.cjs") --binding (Join-Path $dir "runtime\better_sqlite3.node")
+$checkExit = $LASTEXITCODE
+Check "server check passed" { $checkExit -eq 0 }
+
 Write-Host "upgrade over a running copy"
 Check "app starts again" { (Run $exe $null 120) -eq 0 -and (Health) }
 Check "installer replaces it while it runs" { (Run $Setup @("/S") 300) -eq 0 }

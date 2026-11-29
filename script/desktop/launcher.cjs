@@ -10,6 +10,11 @@
 //   launcher.cjs --quit        stop a running server
 //   launcher.cjs --foreground  keep running until the server stops
 //
+// Two layouts, chosen in <data>/config.env:
+//   this machine runs the server (default); DMBOARD_HOST=0.0.0.0 lets other devices in
+//   DMBOARD_SERVER=https://address:8420 makes this machine a client only: no server is
+//   started here and the browser is pointed at the DM Board running on that machine
+//
 // Layout it expects, relative to this file:
 //   ./dist/index.cjs  ./dist/public  ./node_modules  ./VERSION
 //   ../runtime/better_sqlite3.node   (and the node binary that runs this file)
@@ -49,7 +54,9 @@ function say(msg) {
 // Optional overrides in <data>/config.env, one KEY=value per line:
 //   DMBOARD_PORT=8420        first port to try
 //   DMBOARD_HOST=127.0.0.1   set to 0.0.0.0 to reach the board from other devices
-//   DMBOARD_BROWSER=auto     auto | firefox | chrome | default | path to a browser
+//   DMBOARD_BROWSER=auto     auto | firefox | chrome | default | none | path to a browser
+//   DMBOARD_SERVER=          address of a DM Board on another machine (client only)
+//   DMBOARD_ACCESS, DMBOARD_TLS, DMBOARD_TLS_CERT, DMBOARD_TLS_KEY are passed to the server
 function readConfig() {
   const cfg = { DMBOARD_PORT: "8420", DMBOARD_HOST: "127.0.0.1", DMBOARD_BROWSER: "auto" };
   let text = "";
@@ -73,9 +80,17 @@ const LAST_PORT = FIRST_PORT + 9;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// The server writes a fresh token here on every start. Sending it back proves the
+// request comes from this user account, whatever access policy is in force.
+function quitToken() {
+  try { return fs.readFileSync(path.join(DATA, "server.token"), "utf8").trim(); } catch { return ""; }
+}
+
 function request(method, port, urlPath, timeout = 2000) {
   return new Promise((resolve) => {
-    const req = http.request({ host: "127.0.0.1", port, path: urlPath, method, timeout, headers: { "content-length": 0 } }, (res) => {
+    const headers = { "content-length": 0 };
+    if (method === "POST") headers["x-dmboard-token"] = quitToken();
+    const req = http.request({ host: "127.0.0.1", port, path: urlPath, method, timeout, headers }, (res) => {
       let body = "";
       res.setEncoding("utf8");
       res.on("data", (d) => { if (body.length < 65536) body += d; });
@@ -188,10 +203,10 @@ done
 exit 1`;
 
 async function openDashboard(port) {
-  const url = `http://127.0.0.1:${port}/`;
-  if (ARGS.has("--no-browser")) { say(`dashboard is at ${url}`); return; }
+  const url = typeof port === "string" ? port : `http://127.0.0.1:${port}/`;
   const pref = CFG.DMBOARD_BROWSER.trim();
   const key = pref.toLowerCase();
+  if (ARGS.has("--no-browser") || key === "none") { say(`dashboard is at ${url}`); return; }
   const order = key === "default" ? [] : key === "chrome" ? ["chrome", "firefox"] : ["firefox", "chrome"];
 
   if (FLATPAK) {
@@ -208,7 +223,7 @@ async function openDashboard(port) {
     return;
   }
 
-  if (!["auto", "firefox", "chrome", "default"].includes(key) && fs.existsSync(pref) && (await spawnDetached(pref, [url]))) {
+  if (!["auto", "firefox", "chrome", "default", "none"].includes(key) && fs.existsSync(pref) && (await spawnDetached(pref, [url]))) {
     say(`opened ${url} with ${pref}`);
     return;
   }
@@ -253,6 +268,15 @@ async function main() {
     return 0;
   }
 
+  // Client only: the server is on another machine, so just show it.
+  const remote = (CFG.DMBOARD_SERVER || "").trim();
+  if (remote) {
+    if (!/^https?:\/\/[^\s/]+/i.test(remote)) fail(`DMBOARD_SERVER in "${path.join(DATA, "config.env")}" must look like https://192.168.1.20:8420`);
+    say(`client only: using the DM Board at ${remote}`);
+    await openDashboard(remote.replace(/\/*$/, "/"));
+    return 0;
+  }
+
   // Keep the log from growing without bound.
   try { if (fs.statSync(LOG).size > 5 * 1024 * 1024) fs.renameSync(LOG, LOG + ".1"); } catch { /* no log yet */ }
 
@@ -280,8 +304,8 @@ async function main() {
   let exited = null;
   const child = cp.spawn(process.execPath, [entry], {
     cwd: DATA,
-    env: Object.assign({}, process.env, {
-      DMBOARD_PACKAGED: "1", DMBOARD_VERSION: VERSION, NODE_ENV: "production",
+    env: Object.assign({}, process.env, CFG, {
+      DMBOARD_PACKAGED: "1", DMBOARD_VERSION: VERSION, DMBOARD_LOG: LOG, NODE_ENV: "production",
       HOST: CFG.DMBOARD_HOST, PORT: String(port), BETTER_SQLITE3_BINDING: binding,
     }),
     stdio: ["ignore", logFd, logFd],

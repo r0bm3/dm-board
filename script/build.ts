@@ -22,6 +22,7 @@ const allowlist = [
   "openai",
   "passport",
   "passport-local",
+  "selfsigned",
   "stripe",
   "uuid",
   "ws",

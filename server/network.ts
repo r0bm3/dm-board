@@ -1,0 +1,392 @@
+// Where the board can be reached from, and who is allowed in.
+//
+// Two layouts are supported:
+//   same machine      the server listens on 127.0.0.1 and the browser runs next to it
+//   separate machines the server also listens on the network; other devices connect over
+//                     HTTPS and have to enter an access code once
+//
+// One port carries both plain HTTP and HTTPS: the first byte of a connection tells them
+// apart. That keeps http://127.0.0.1:<port> working (and trusted by browsers) on the
+// server's own machine while other devices use https://<address>:<port>.
+import crypto from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
+import https from "node:https";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import type { Express, Request, Response, NextFunction } from "express";
+import selfsigned from "selfsigned";
+import { storage } from "./storage";
+import { DATA_DIR, PRODUCTION, isLoopbackAddress, isLoopbackHostName, reachableAddresses } from "./platform";
+
+// ---------------------------------------------------------------- settings
+
+/** open: no code. code: other devices need the code. strict: every browser needs it (reverse proxies). */
+export type AccessPolicy = "open" | "code" | "strict";
+export const POLICY: AccessPolicy = (() => {
+  const v = (process.env.DMBOARD_ACCESS || "").toLowerCase();
+  if (v === "open" || v === "code" || v === "strict") return v;
+  return PRODUCTION ? "code" : "open";
+})();
+
+const ENV_HOST = process.env.HOST || "127.0.0.1";
+const ENV_LAN = !isLoopbackHostName(ENV_HOST);
+const PORT = parseInt(process.env.PORT || "5000", 10);
+const TLS_MODE = (process.env.DMBOARD_TLS || (PRODUCTION ? "auto" : "off")).toLowerCase(); // auto | off
+const TLS_DIR = path.join(DATA_DIR, "tls");
+
+const COOKIE = "dmboard_session";
+const SESSION_DAYS = 180;
+const MAX_SESSIONS = 50;
+
+interface Session { h: string; t: number; ua: string }
+
+// ---------------------------------------------------------------- access code and sessions
+
+const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L
+function newCode() {
+  let s = "";
+  crypto.randomBytes(8).forEach((b) => { s += ALPHABET[b % ALPHABET.length]; });
+  return `${s.slice(0, 4)}-${s.slice(4)}`;
+}
+const normalizeCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+export function accessCode(): string {
+  let c = storage.getSetting<string>("access.code");
+  if (!c) { c = newCode(); storage.setSetting("access.code", c); }
+  return c;
+}
+function codeMatches(input: string) {
+  const a = Buffer.from(normalizeCode(input)), b = Buffer.from(normalizeCode(accessCode()));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+const hash = (token: string) => crypto.createHash("sha256").update(token).digest("hex");
+function sessions(): Session[] {
+  const cutoff = Date.now() - SESSION_DAYS * 86400e3;
+  return (storage.getSetting<Session[]>("access.sessions") ?? []).filter((s) => s.t > cutoff);
+}
+function createSession(ua: string) {
+  const token = crypto.randomBytes(32).toString("base64url");
+  const list = [...sessions(), { h: hash(token), t: Date.now(), ua: ua.slice(0, 120) }].slice(-MAX_SESSIONS);
+  storage.setSetting("access.sessions", list);
+  return token;
+}
+function cookieToken(req: Request): string | null {
+  for (const part of (req.headers.cookie ?? "").split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0 && part.slice(0, i).trim() === COOKIE) return part.slice(i + 1).trim();
+  }
+  return null;
+}
+function hasSession(req: Request) {
+  const t = cookieToken(req);
+  if (!t) return false;
+  const h = hash(t);
+  return sessions().some((s) => s.h === h);
+}
+function dropSession(req: Request) {
+  const t = cookieToken(req);
+  if (!t) return;
+  const h = hash(t);
+  storage.setSetting("access.sessions", sessions().filter((s) => s.h !== h));
+}
+
+const isTls = (req: Request) => Boolean((req.socket as any).encrypted);
+function setCookie(req: Request, res: Response, token: string | null) {
+  const attrs = [`${COOKIE}=${token ?? ""}`, "Path=/", "HttpOnly", "SameSite=Strict", `Max-Age=${token ? SESSION_DAYS * 86400 : 0}`];
+  if (isTls(req)) attrs.push("Secure");
+  res.setHeader("Set-Cookie", attrs.join("; "));
+}
+
+// Wrong codes are counted per address; too many and that address has to wait.
+const failures = new Map<string, number[]>();
+const WINDOW_MS = 10 * 60e3, MAX_FAILURES = 8;
+function throttled(addr: string) {
+  const recent = (failures.get(addr) ?? []).filter((t) => t > Date.now() - WINDOW_MS);
+  failures.set(addr, recent);
+  return recent.length >= MAX_FAILURES;
+}
+const noteFailure = (addr: string) => failures.set(addr, [...(failures.get(addr) ?? []), Date.now()]);
+
+// ---------------------------------------------------------------- who is asking
+
+const hostOf = (req: Request) => (req.headers.host ?? "").replace(/:\d+$/, "");
+const forwarded = (req: Request) => Boolean(req.headers["x-forwarded-for"] || req.headers["x-real-ip"] || req.headers.forwarded);
+
+/** A browser on the server's own machine, talking to it directly. */
+export function isLocalClient(req: Request) {
+  return isLoopbackAddress(req.socket.remoteAddress) && isLoopbackHostName(hostOf(req)) && !forwarded(req);
+}
+export function isAuthorized(req: Request) {
+  if (POLICY === "open") return true;
+  if (POLICY === "code" && isLocalClient(req)) return true;
+  return hasSession(req);
+}
+
+// /api/quit decides for itself: a local browser or the launcher's token.
+const PUBLIC_API = new Set(["/api/health", "/api/quit", "/api/access", "/api/access/login", "/api/access/logout"]);
+
+export function installAccessControl(app: Express) {
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (POLICY === "open") return next();
+
+    // Bound to this machine only: nothing but a local name is a legitimate Host. Anything
+    // else is another website pointing its own name at 127.0.0.1 (DNS rebinding).
+    if (!state.lan && !isLoopbackHostName(hostOf(req))) return res.status(403).json({ message: "Forbidden host" });
+
+    // Requests that change something must come from the board's own pages.
+    const origin = req.headers.origin;
+    if (origin && req.method !== "GET" && req.method !== "HEAD") {
+      let same = false;
+      try { same = new URL(origin).host.toLowerCase() === (req.headers.host ?? "").toLowerCase(); } catch { /* malformed */ }
+      if (!same) return res.status(403).json({ message: "Forbidden origin" });
+    }
+
+    if (!req.path.startsWith("/api/") || PUBLIC_API.has(req.path) || isAuthorized(req)) return next();
+    res.status(401).json({ message: "Access code required", code: "ACCESS_REQUIRED" });
+  });
+
+  app.get("/api/access", (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ required: POLICY !== "open", authorized: isAuthorized(req), local: isLocalClient(req), secure: isTls(req) || isLocalClient(req), https: state.tls !== null });
+  });
+
+  app.post("/api/access/login", (req, res) => {
+    const addr = req.socket.remoteAddress ?? "?";
+    if (throttled(addr)) return res.status(429).json({ message: "Too many wrong codes. Wait ten minutes and try again." });
+    const code = typeof req.body?.code === "string" ? req.body.code : "";
+    if (!code || !codeMatches(code)) { noteFailure(addr); return res.status(401).json({ message: "That code is not right." }); }
+    setCookie(req, res, createSession(String(req.headers["user-agent"] ?? "")));
+    res.json({ ok: true });
+  });
+
+  app.post("/api/access/logout", (req, res) => {
+    dropSession(req);
+    setCookie(req, res, null);
+    res.json({ ok: true });
+  });
+
+  // A link that carries the code, for a TV or tablet where typing is a chore:
+  //   https://<address>:<port>/join?code=XXXX-XXXX          the dashboard
+  //   https://<address>:<port>/join?code=XXXX-XXXX&to=player the player screen
+  app.get("/join", (req, res) => {
+    const addr = req.socket.remoteAddress ?? "?";
+    const target = req.query.to === "player" ? "/#/player" : "/";
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    if (POLICY === "open" || isAuthorized(req)) return res.redirect(302, target);
+    if (throttled(addr)) return res.status(429).type("text/plain").send("Too many wrong codes. Wait ten minutes and try again.");
+    const code = typeof req.query.code === "string" ? req.query.code : "";
+    if (code && codeMatches(code)) setCookie(req, res, createSession(String(req.headers["user-agent"] ?? "")));
+    else if (code) noteFailure(addr);
+    res.redirect(302, target);
+  });
+
+  app.get("/api/network", (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json(networkInfo(req));
+  });
+
+  app.put("/api/network", async (req, res) => {
+    if (typeof req.body?.lan !== "boolean") return res.status(400).json({ message: "lan must be true or false" });
+    if (ENV_LAN) return res.status(409).json({ message: "Network access is switched on by DMBOARD_HOST in config.env. Change it there." });
+    try {
+      await setLan(req.body.lan);
+      res.json(networkInfo(req));
+    } catch (e: any) {
+      res.status(500).json({ message: `Could not change network access: ${e?.message ?? e}` });
+    }
+  });
+
+  // A new code signs every other device out. The browser that asked stays in.
+  app.post("/api/network/code", (req, res) => {
+    const t = cookieToken(req);
+    const keep = t ? sessions().filter((s) => s.h === hash(t)) : [];
+    storage.setSetting("access.code", newCode());
+    storage.setSetting("access.sessions", keep);
+    res.json(networkInfo(req));
+  });
+}
+
+// ---------------------------------------------------------------- HTTPS certificate
+
+interface Tls { server: https.Server; selfSigned: boolean; fingerprint: string; expires: string; names: string[] }
+
+function certNames() {
+  const host = os.hostname().toLowerCase().replace(/[^a-z0-9.-]/g, "");
+  const dns = ["localhost", ...(host ? [host, ...(host.includes(".") ? [] : [`${host}.local`])] : [])];
+  return { dns: Array.from(new Set(dns)), ips: ["127.0.0.1", ...reachableAddresses()] };
+}
+
+function covers(cert: crypto.X509Certificate, want: { dns: string[]; ips: string[] }) {
+  const san = cert.subjectAltName ?? "";
+  const have = new Set(san.split(",").map((s) => s.trim().replace(/^IP Address:/, "IP:")));
+  return want.ips.every((ip) => have.has(`IP:${ip}`)) && want.dns.every((d) => have.has(`DNS:${d}`));
+}
+
+function generateCert(want: { dns: string[]; ips: string[] }) {
+  const pems = selfsigned.generate([{ name: "commonName", value: "DM Board" }], {
+    keySize: 2048,
+    days: 825,
+    algorithm: "sha256",
+    extensions: [
+      { name: "basicConstraints", cA: false },
+      { name: "keyUsage", digitalSignature: true, keyEncipherment: true },
+      { name: "extKeyUsage", serverAuth: true },
+      { name: "subjectAltName", altNames: [...want.dns.map((value) => ({ type: 2, value })), ...want.ips.map((ip) => ({ type: 7, ip }))] },
+    ],
+  });
+  fs.mkdirSync(TLS_DIR, { recursive: true });
+  fs.writeFileSync(path.join(TLS_DIR, "key.pem"), pems.private, { mode: 0o600 });
+  fs.writeFileSync(path.join(TLS_DIR, "cert.pem"), pems.cert);
+  return { key: pems.private, cert: pems.cert };
+}
+
+/** Uses DMBOARD_TLS_CERT/KEY when given, otherwise a certificate made here for this machine's addresses. */
+function loadTls(app: Express): Tls | null {
+  if (TLS_MODE === "off") return null;
+  let key: string, cert: string, selfSigned = true;
+  const customCert = process.env.DMBOARD_TLS_CERT, customKey = process.env.DMBOARD_TLS_KEY;
+  if (customCert && customKey) {
+    cert = fs.readFileSync(customCert, "utf8");
+    key = fs.readFileSync(customKey, "utf8");
+    selfSigned = false;
+  } else {
+    const want = certNames();
+    try {
+      cert = fs.readFileSync(path.join(TLS_DIR, "cert.pem"), "utf8");
+      key = fs.readFileSync(path.join(TLS_DIR, "key.pem"), "utf8");
+      const x = new crypto.X509Certificate(cert);
+      const monthAhead = Date.now() + 30 * 86400e3;
+      if (!covers(x, want) || new Date(x.validTo).getTime() < monthAhead) throw new Error("stale");
+    } catch {
+      ({ key, cert } = generateCert(want));
+      console.log(`made a new HTTPS certificate for ${[...want.dns, ...want.ips].join(", ")}`);
+    }
+  }
+  const x = new crypto.X509Certificate(cert);
+  const server = https.createServer({ key, cert }, app);
+  const names = (x.subjectAltName ?? "").split(",").map((s) => s.trim().replace(/^(DNS|IP Address):/, "")).filter(Boolean);
+  return { server, selfSigned, fingerprint: x.fingerprint256, expires: new Date(x.validTo).toISOString(), names };
+}
+
+// ---------------------------------------------------------------- listening
+
+const state: { lan: boolean; host: string; listener: net.Server | null; tls: Tls | null; app: Express | null; http: http.Server | null } =
+  { lan: false, host: "127.0.0.1", listener: null, tls: null, app: null, http: null };
+
+function wantLan() {
+  if (ENV_LAN) return true;
+  return PRODUCTION && storage.getSetting<boolean>("network.lan") === true;
+}
+
+/** Hands each new connection to the HTTPS or the HTTP server depending on its first byte. */
+function createListener() {
+  return net.createServer((socket) => {
+    socket.setTimeout(30000, () => socket.destroy());
+    const onError = () => socket.destroy();
+    socket.once("error", onError);
+    socket.once("data", (first) => {
+      socket.pause();
+      socket.setTimeout(0);
+      socket.removeListener("error", onError);
+      const encrypted = first[0] === 0x16; // TLS handshake record
+      const target: net.Server | null = encrypted ? state.tls?.server ?? null : state.http;
+      if (!target) { socket.destroy(); return; }
+      socket.unshift(first);
+      target.emit("connection", socket);
+      process.nextTick(() => socket.resume());
+    });
+  });
+}
+
+function listen(host: string): Promise<net.Server> {
+  return new Promise((resolve, reject) => {
+    const l = createListener();
+    l.once("error", reject);
+    l.listen({ port: PORT, host }, () => { l.removeListener("error", reject); resolve(l); });
+  });
+}
+
+async function bind(lan: boolean) {
+  const host = ENV_LAN ? ENV_HOST : lan ? "0.0.0.0" : ENV_HOST;
+  if (lan && !state.tls && state.app) {
+    try { state.tls = loadTls(state.app); }
+    catch (e: any) { console.error(`HTTPS is off: ${e?.message ?? e}`); state.tls = null; }
+  }
+  const previous = state.listener;
+  if (previous) await new Promise<void>((r) => { previous.close(); setImmediate(r); });
+  let lastError: unknown;
+  for (let i = 0; i < 10; i++) {
+    try {
+      state.listener = await listen(host);
+      state.lan = lan; state.host = host;
+      return;
+    } catch (e) { lastError = e; if (!previous) break; await new Promise((r) => setTimeout(r, 150)); }
+  }
+  throw lastError;
+}
+
+async function setLan(lan: boolean) {
+  if (lan === state.lan) { storage.setSetting("network.lan", lan); return; }
+  const before = state.lan;
+  try {
+    await bind(lan);
+    storage.setSetting("network.lan", lan);
+    announce();
+  } catch (e) {
+    await bind(before).catch(() => {});
+    throw e;
+  }
+}
+
+function announce() {
+  console.log(`serving on ${state.host}:${PORT}`);
+  if (!state.lan) return;
+  const scheme = state.tls ? "https" : "http";
+  for (const a of reachableAddresses()) console.log(`other devices: ${scheme}://${a}:${PORT}/`);
+  if (POLICY !== "open") console.log(`access code for other devices: ${accessCode()}`);
+  else console.log("warning: DMBOARD_ACCESS=open, so anyone who can reach this address can use the board");
+}
+
+export async function startListening(httpServer: http.Server, app: Express) {
+  state.http = httpServer; state.app = app;
+  try {
+    await bind(wantLan());
+  } catch (err: any) {
+    console.error(`listen failed on port ${PORT}: ${err?.code ?? err?.message ?? err}`);
+    process.exit(err?.code === "EADDRINUSE" ? 98 : 1);
+  }
+  announce();
+}
+
+export function stopListening() {
+  try { state.listener?.close(); } catch { /* already closed */ }
+}
+
+function networkInfo(req: Request) {
+  const addrs = state.lan ? reachableAddresses() : [];
+  const scheme = state.tls ? "https" : "http";
+  const base = addrs.map((a) => `${scheme}://${a}:${PORT}`);
+  const code = POLICY === "open" ? null : accessCode();
+  const q = code ? `?code=${encodeURIComponent(code)}` : "";
+  return {
+    lan: state.lan,
+    lanFixedByConfig: ENV_LAN,
+    canToggle: PRODUCTION && !ENV_LAN,
+    port: PORT,
+    policy: POLICY,
+    hostname: os.hostname(),
+    localUrl: `http://127.0.0.1:${PORT}/`,
+    urls: base.map((b) => `${b}/`),
+    plainUrls: state.lan && state.tls ? addrs.map((a) => `http://${a}:${PORT}/`) : [],
+    code,
+    joinUrls: base.map((b) => (code ? `${b}/join${q}` : `${b}/`)),
+    playerUrls: base.map((b) => (code ? `${b}/join${q}&to=player` : `${b}/#/player`)),
+    tls: state.tls ? { selfSigned: state.tls.selfSigned, fingerprint: state.tls.fingerprint, expires: state.tls.expires, names: state.tls.names } : null,
+    devices: sessions().length,
+    client: { local: isLocalClient(req), address: (req.socket.remoteAddress ?? "").replace(/^::ffff:/i, ""), secure: isTls(req) || isLocalClient(req) },
+  };
+}

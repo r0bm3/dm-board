@@ -109,6 +109,25 @@ printf 'DMBOARD_PORT=8470\nDMBOARD_BROWSER=com.apple.Safari\n' > "$DATA/config.e
 check "custom port and browser used" "tail -1 '$FAKE_LOG.open' | grep -qx -- '-b com.apple.Safari http://127.0.0.1:8470/'"
 curl -s -X POST http://127.0.0.1:8470/api/quit >/dev/null; rm "$DATA/config.env"; sleep 1
 
+echo "this Mac as the server for other devices (config.env)"
+printf 'DMBOARD_HOST=0.0.0.0\nDMBOARD_BROWSER=none\n' > "$DATA/config.env"; before=$(opens); launch
+check "listens on every address" "ss -ltn | grep -q '0.0.0.0:8420 '"
+check "DMBOARD_BROWSER=none opens nothing" "[ \$(opens) = $before ]"
+check "HTTPS answers on the same port as HTTP" "curl -ksf https://127.0.0.1:8420/api/health | grep -q dm-board && curl -sf http://127.0.0.1:8420/api/health | grep -q dm-board"
+check "the log gives the access code" "grep -q 'access code for other devices: ....-....' '$LOG'"
+check "the server knows where its log is" "curl -s http://127.0.0.1:8420/api/health | grep -q '\"logFile\":\"$LOG\"'"
+curl -s -X POST http://127.0.0.1:8420/api/quit >/dev/null; sleep 1
+printf 'DMBOARD_HOST=0.0.0.0\nDMBOARD_ACCESS=strict\nDMBOARD_BROWSER=none\n' > "$DATA/config.env"; launch
+check "strict access: a plain quit request is refused" "[ \$(api -X POST http://127.0.0.1:8420/api/quit) = 403 ] && [ \$(servers) = 1 ]"
+check "strict access: the launcher's token stops it" "[ \$(api -X POST -H \"X-DMBoard-Token: \$(cat '$DATA/server.token')\" http://127.0.0.1:8420/api/quit) = 200 ]"
+sleep 1
+
+echo "this Mac as a client only (config.env)"
+printf 'DMBOARD_SERVER=https://192.0.2.10:8420\n' > "$DATA/config.env"; launch; rc=$?
+check "browser pointed at the other machine" "[ $rc = 0 ] && tail -1 '$FAKE_LOG.open' | grep -qx -- '-b org.mozilla.firefox https://192.0.2.10:8420/'"
+check "no server started here" "[ \$(servers) = 0 ]"
+rm -f "$DATA/config.env"
+
 echo "damaged runtime"
 rm -rf "$DATA/.runtime"; echo junk | gzip > "$RT/node.gz"; launch; rc=$?
 check "refuses to start and tells the user" "[ $rc = 1 ] && [ \$(servers) = 0 ] && grep -q 'integrity check' '$FAKE_LOG.dialog'"

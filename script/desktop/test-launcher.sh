@@ -28,7 +28,8 @@ chmod +x "$T/ff/firefox" "$T/gc/google-chrome" "$T/xdg/xdg-open"
 export HOME="$T/home" XDG_DATA_HOME="$T/home/data"
 DATA="$XDG_DATA_HOME/dm-board"
 LOG="$DATA/logs/server.log"
-BASE="/usr/bin:/bin"
+# Nothing from the real system is on the PATH, so an installed Firefox or Chrome cannot answer.
+mkdir -p "$T/bin"; BASE="$T/bin"
 launch() { (cd / && PATH="$1:$BASE" "$T/dm/runtime/node" "$T/dm/app/launcher.cjs" "${@:2}"); }
 ALL="$T/ff:$T/gc:$T/xdg"
 servers() { pgrep -f "$T/dm/app/dist/index.cjs" | wc -l; }
@@ -91,6 +92,28 @@ check "launcher stays alive with the server" "kill -0 $fg 2>/dev/null && [ \$(se
 curl -s -X POST http://127.0.0.1:8420/api/quit >/dev/null
 for i in $(seq 25); do kill -0 $fg 2>/dev/null || break; sleep 0.2; done
 check "launcher ends when the server quits" "! kill -0 $fg 2>/dev/null && [ \$(servers) = 0 ]"
+
+echo "this machine as the server for other devices (config.env)"
+printf 'DMBOARD_HOST=0.0.0.0\nDMBOARD_BROWSER=none\n' > "$DATA/config.env"; n=$(wc -l < "$CALLS"); launch "$ALL"
+check "listens on every address" "ss -ltn | grep -q '0.0.0.0:8420 '"
+check "DMBOARD_BROWSER=none opens nothing (headless server)" "[ \$(wc -l < '$CALLS') = $n ]"
+check "HTTPS answers on the same port as HTTP" "curl -ksf https://127.0.0.1:8420/api/health | grep -q dm-board && curl -sf http://127.0.0.1:8420/api/health | grep -q dm-board"
+check "the log gives the access code" "grep -q 'access code for other devices: ....-....' '$LOG'"
+check "the server knows where its log is" "curl -s http://127.0.0.1:8420/api/health | grep -q '\"logFile\":\"$LOG\"'"
+launch "$ALL" --quit
+check "--quit stops it" "[ \$(servers) = 0 ]"
+printf 'DMBOARD_HOST=0.0.0.0\nDMBOARD_ACCESS=strict\nDMBOARD_BROWSER=none\n' > "$DATA/config.env"; launch "$ALL"
+check "strict access: a plain quit request is refused" "[ \$(api -X POST http://127.0.0.1:8420/api/quit) = 403 ] && [ \$(servers) = 1 ]"
+launch "$ALL" --quit
+check "strict access: the launcher can still stop it" "[ \$(servers) = 0 ]"
+
+echo "this machine as a client only (config.env)"
+printf 'DMBOARD_SERVER=https://192.0.2.10:8420\n' > "$DATA/config.env"; launch "$ALL"; rc=$?
+check "browser pointed at the other machine" "[ $rc = 0 ] && [ \"\$(last)\" = 'firefox https://192.0.2.10:8420/' ]"
+check "no server started here" "[ \$(servers) = 0 ]"
+printf 'DMBOARD_SERVER=192.0.2.10\n' > "$DATA/config.env"; launch "$ALL" 2>/dev/null; rc=$?
+check "an address without http(s):// is explained" "[ $rc = 1 ] && grep -q 'must look like' '$DATA/logs/last-error.txt'"
+rm -f "$DATA/config.env"
 
 echo "damaged install"
 mv "$T/dm/runtime/better_sqlite3.node" "$T/dm/runtime/x.node"; launch "$ALL" 2>/dev/null; rc=$?

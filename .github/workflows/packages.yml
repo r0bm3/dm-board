@@ -52,6 +52,9 @@ jobs:
           npm run check
           npm run build
 
+      - name: Server check (same machine, and browser on another device)
+        run: node script/desktop/server-check.mjs
+
       - name: Install packaging tools
         run: |
           sudo apt-get update
@@ -83,6 +86,8 @@ jobs:
         run: |
           STAGE_ONLY=1 script/package-flatpak.sh
           script/desktop/test-launcher.sh .package-flatpak/stage
+          .package-flatpak/stage/runtime/node script/desktop/server-check.mjs \
+            --entry .package-flatpak/stage/app/dist/index.cjs --binding .package-flatpak/stage/runtime/better_sqlite3.node
 
       - name: Firefox and Google Chrome walk-through
         run: |
@@ -91,7 +96,7 @@ jobs:
           google-chrome --version
           export XDG_DATA_HOME="$RUNNER_TEMP/smoke-data"
           .package-flatpak/stage/runtime/node .package-flatpak/stage/app/launcher.cjs --no-browser
-          node script/desktop/browser-smoke.mjs http://127.0.0.1:8420 firefox,chrome
+          node script/desktop/browser-smoke.mjs http://127.0.0.1:8420 firefox,chrome --split
           .package-flatpak/stage/runtime/node .package-flatpak/stage/app/launcher.cjs --quit
 
       - name: Let the Flatpak tools create sandboxes
@@ -157,7 +162,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: script/ci
+          sparse-checkout: |
+            script/ci
+            script/desktop
       - uses: actions/download-artifact@v8
         with:
           name: macos
@@ -181,7 +188,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: script/ci
+          sparse-checkout: |
+            script/ci
+            script/desktop
       - uses: actions/download-artifact@v8
         with:
           name: windows
@@ -206,7 +215,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: script/ci
+          sparse-checkout: |
+            script/ci
+            script/desktop
       - uses: actions/download-artifact@v8
         with:
           name: linux

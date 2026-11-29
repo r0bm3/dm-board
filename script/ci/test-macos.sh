@@ -84,6 +84,29 @@ for i in $(seq 30); do [ -n "$(health)" ] && break; sleep 1; done
 check "starts again with the same data" "[ -n \"\$(health)\" ] && [ -f '$DATA/data.db' ]"
 curl -s -X POST http://127.0.0.1:8420/api/quit >/dev/null; sleep 1
 
+echo "this Mac as the server for other devices"
+IP="$("$rt/node" -p 'const a=Object.values(require("os").networkInterfaces()).flat().filter(a=>!a.internal&&a.family==="IPv4").map(a=>a.address);a.find(x=>!x.startsWith("169.254."))||a[0]||""')"
+echo "    network address: ${IP:-none}"
+printf 'DMBOARD_HOST=0.0.0.0\nDMBOARD_BROWSER=none\n' > "$DATA/config.env"
+open "$APP"
+for i in $(seq 30); do [ -n "$(health)" ] && break; sleep 1; done
+check "starts with DMBOARD_HOST=0.0.0.0" "[ -n \"\$(health)\" ]"
+grep -E 'other devices|certificate' "$LOG" | sed 's/access code for other devices: .*/access code for other devices: (hidden)/' | tail -4 | sed 's/^/    /'
+check "the log gives the access code" "grep -q 'access code for other devices: ....-....' '$LOG'"
+if [ -n "$IP" ]; then
+  check "HTTPS answers on the network address" "curl -ksf --max-time 5 https://$IP:8420/api/health | grep -q dm-board"
+  check "a request from the network address needs the access code" "[ \"\$(curl -ks -o /dev/null -w '%{http_code}' --max-time 5 https://$IP:8420/api/party)\" = 401 ]"
+  CODE="$(grep -o 'access code for other devices: ....-....' "$LOG" | tail -1 | awk '{print $NF}')"
+  check "the access code signs that address in" "curl -ks -c '$EV/../jar' -H 'Content-Type: application/json' -d '{\"code\":\"$CODE\"}' https://$IP:8420/api/access/login | grep -q ok && [ \"\$(curl -ks -b '$EV/../jar' -o /dev/null -w '%{http_code}' https://$IP:8420/api/party)\" = 200 ]"
+  rm -f "$EV/../jar"
+fi
+check "the launcher's token stops the server" "[ \"\$(curl -s -o /dev/null -w '%{http_code}' -X POST -H \"X-DMBoard-Token: \$(cat \"$DATA/server.token\")\" http://127.0.0.1:8420/api/quit)\" = 200 ]"
+rm -f "$DATA/config.env"; sleep 2
+
+echo "full server check with the shipped runtime (same machine and separate machines)"
+"$rt/node" script/desktop/server-check.mjs --entry "$APP/Contents/Resources/app/dist/index.cjs" --binding "$rt/better_sqlite3.node"
+check "server check passed" "[ $? = 0 ]"
+
 echo "Finder window of the disk image"
 xattr -d com.apple.quarantine "$DMG" 2>/dev/null
 open "$DMG" && sleep 8 && shot dmg-window

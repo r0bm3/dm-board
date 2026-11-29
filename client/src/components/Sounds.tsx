@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { httpsUrl } from "@/components/AccessGate";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { audio, BUILTIN_SOUNDS, playBuiltin } from "@/lib/audio";
 import { fileUrl, uploadAsset, errMessage } from "@/lib/api";
@@ -77,6 +78,8 @@ export function OutputPicker() {
                 </>
               )}
             </>
+          ) : !window.isSecureContext ? (
+            <p className="text-xs text-muted-foreground" data-testid="text-output-insecure">Browsers only let a page choose a sound output over a secure connection, and this one was opened over plain HTTP. <a className="text-primary underline" href={httpsUrl()}>Open it over HTTPS</a> (accept the certificate warning once), or change this device's system output instead.</p>
           ) : <p className="text-xs text-muted-foreground">This browser can't pick outputs per page — change the system output instead.</p>}
           {audio.airplaySupported && <Button size="sm" variant="secondary" onClick={() => audio.showAirPlay()} data-testid="button-airplay"><Airplay className="mr-1.5 h-4 w-4" />AirPlay…</Button>}
           {msg && <p className="text-xs text-primary">{msg}</p>}

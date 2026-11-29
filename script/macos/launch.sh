@@ -19,11 +19,16 @@ mkdir -p "$DATA" "$LOGDIR"
 # Optional overrides, one KEY=value per line:
 #   DMBOARD_PORT=8420            first port to try
 #   DMBOARD_HOST=127.0.0.1       set to 0.0.0.0 to reach the board from other devices
-#   DMBOARD_BROWSER=auto         auto | firefox | chrome | default | a bundle id
+#   DMBOARD_BROWSER=auto         auto | firefox | chrome | default | none | a bundle id
+#   DMBOARD_SERVER=              address of a DM Board on another machine: this Mac is then
+#                                a client only and starts no server (https://192.168.1.20:8420)
+#   DMBOARD_ACCESS, DMBOARD_TLS, DMBOARD_TLS_CERT, DMBOARD_TLS_KEY are passed to the server
 DMBOARD_PORT=8420
 DMBOARD_HOST=127.0.0.1
 DMBOARD_BROWSER=auto
+DMBOARD_SERVER=
 [ -f "$DATA/config.env" ] && . "$DATA/config.env"
+export DMBOARD_ACCESS DMBOARD_TLS DMBOARD_TLS_CERT DMBOARD_TLS_KEY
 
 say() { echo "$(date '+%Y-%m-%d %H:%M:%S') [launcher] $*" >>"$LOG"; }
 
@@ -40,8 +45,10 @@ Log: $LOG" >/dev/null 2>&1
 # Firefox is the browser DM Board is built for; Google Chrome is the supported
 # alternative. Whichever is installed is used, in that order, before the default browser.
 open_dashboard() {
-  local url="http://127.0.0.1:$1/" b
+  local url b
+  case "$1" in http://* | https://*) url="$1" ;; *) url="http://127.0.0.1:$1/" ;; esac
   case "$DMBOARD_BROWSER" in
+    none) say "dashboard is at $url"; return 0 ;;
     default) set -- ;;
     chrome | com.google.Chrome) set -- com.google.Chrome org.mozilla.firefox ;;
     auto | firefox | org.mozilla.firefox | "") set -- org.mozilla.firefox com.google.Chrome ;;
@@ -60,6 +67,17 @@ probe() {
 
 port_busy() { nc -z 127.0.0.1 "$1" >/dev/null 2>&1; }
 
+# Client only: the server is on another machine, so just show it.
+if [ -n "$DMBOARD_SERVER" ]; then
+  case "$DMBOARD_SERVER" in
+    http://?* | https://?*) ;;
+    *) fail "DMBOARD_SERVER in \"$DATA/config.env\" must look like https://192.168.1.20:8420" ;;
+  esac
+  say "client only: using the DM Board at $DMBOARD_SERVER"
+  open_dashboard "${DMBOARD_SERVER%/}/"
+  exit 0
+fi
+
 # Keep the log from growing without bound.
 if [ -f "$LOG" ] && [ "$(wc -c <"$LOG" | tr -d ' ')" -gt 5242880 ]; then
   mv -f "$LOG" "$LOG.1"
@@ -77,7 +95,8 @@ while [ "$p" -le "$last" ]; do
       *"\"version\":\"$VERSION\""*) open_dashboard "$p"; exit 0 ;;
     esac
     say "replacing an older DM Board server on port $p"
-    curl -fsS --max-time 2 -X POST "http://127.0.0.1:$p/api/quit" >/dev/null 2>&1
+    # The token file is rewritten by the server on every start; it proves this request is local.
+    curl -fsS --max-time 2 -X POST -H "X-DMBoard-Token: $(cat "$DATA/server.token" 2>/dev/null)" "http://127.0.0.1:$p/api/quit" >/dev/null 2>&1
     n=0
     while [ "$n" -lt 25 ] && port_busy "$p"; do sleep 0.2; n=$((n + 1)); done
   fi
@@ -111,7 +130,7 @@ NODE="$RT/node"
 #    (data.db and uploads/ live there, so updating the app never touches them).
 say "starting DM Board $VERSION ($ARCH) on $DMBOARD_HOST:$PORT"
 cd "$DATA" || fail "Could not open \"$DATA\"."
-DMBOARD_PACKAGED=1 DMBOARD_VERSION="$VERSION" NODE_ENV=production \
+DMBOARD_PACKAGED=1 DMBOARD_VERSION="$VERSION" DMBOARD_LOG="$LOG" NODE_ENV=production \
 HOST="$DMBOARD_HOST" PORT="$PORT" BETTER_SQLITE3_BINDING="$RT/better_sqlite3.node" \
   nohup "$NODE" "$RES/app/dist/index.cjs" >>"$LOG" 2>&1 </dev/null &
 PID=$!

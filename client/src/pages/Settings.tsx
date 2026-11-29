@@ -12,7 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { KeyRound, Database, RefreshCw, Unlink, Loader2, BookOpen, Speaker, CheckCircle2, AlertTriangle, Power, MonitorSmartphone } from "lucide-react";
+import { KeyRound, Database, RefreshCw, Unlink, Loader2, BookOpen, Speaker, CheckCircle2, AlertTriangle, Power, MonitorSmartphone, Network, Copy, Check } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 
 interface Stats { databaseBytes: number; audioBytes: number; audioCount: number; maps: { count: number; bytes: number }; imageCache: { count: number; bytes: number }; compendium: { count: number; compressedDetailBytes: number; tableBytes: number; indexBytes: number } }
 
@@ -110,25 +111,120 @@ function AudioHelp() {
   );
 }
 
-interface Health { app: string; packaged: boolean; version: string; dataDir: string | null }
+interface Health { app: string; packaged: boolean; version: string; dataDir: string | null; os?: string; packaging?: string; logFile?: string | null; canQuit?: boolean }
 
-/** Only shown inside the desktop bundle, which runs without a Dock icon. */
+/** How the app is started again differs per system; the server says which one it runs on. */
+function desktopNotes(h: Health) {
+  if (h.packaging === "windows-installer") return { where: "the Start Menu", about: "DM Board runs in the background and has no window of its own." };
+  if (h.packaging === "flatpak") return { where: "the applications menu", about: "DM Board runs in the background inside its Flatpak sandbox and has no window of its own." };
+  if (h.packaging === "macos-app") return { where: "Applications", about: "DM Board runs in the background and shows no Dock icon." };
+  return { where: "where you started it", about: "DM Board runs in the background and has no window of its own." };
+}
+
+/** Only shown for the desktop packages, which run without a window of their own. */
 function DesktopApp() {
   const { data: h } = useQuery<Health>({ queryKey: ["/api/health"], retry: false });
   const [stopped, setStopped] = useState(false);
   const quit = useMutation({ mutationFn: () => apiRequest("POST", "/api/quit"), onSuccess: () => setStopped(true) });
   if (!h?.packaged) return null;
+  const n = desktopNotes(h);
   return (
     <Panel title="Desktop app" icon={<MonitorSmartphone className="h-4 w-4" />} testId="panel-desktop"
-      actions={<Button size="sm" variant="destructive" onClick={() => quit.mutate()} disabled={quit.isPending || stopped} data-testid="button-quit"><Power className="mr-1.5 h-3.5 w-3.5" />Quit DM Board</Button>}>
+      actions={h.canQuit ? <Button size="sm" variant="destructive" onClick={() => quit.mutate()} disabled={quit.isPending || stopped} data-testid="button-quit"><Power className="mr-1.5 h-3.5 w-3.5" />Quit DM Board</Button> : undefined}>
       {stopped ? (
-        <p className="text-sm" data-testid="text-stopped">DM Board has stopped. You can close this tab. Open the app again from Applications to restart it.</p>
+        <p className="text-sm" data-testid="text-stopped">DM Board has stopped. You can close this tab. Open the app again from {n.where} to restart it.</p>
       ) : (
         <div className="space-y-1.5 text-xs text-muted-foreground">
-          <p>Version <span className="font-mono text-foreground" data-testid="text-version">{h.version}</span>. DM Board runs in the background and shows no Dock icon. Opening it again from Applications brings this page back; closing the tab leaves it running until you quit here.</p>
+          <p>Version <span className="font-mono text-foreground" data-testid="text-version">{h.version}</span>. {n.about} Opening it again from {n.where} brings this page back; closing the tab leaves it running until you quit{h.canQuit ? " here" : " on the computer it runs on"}.</p>
           {h.dataDir && <p>Your maps, sounds, and D&amp;D Beyond cache are stored in <span className="break-all font-mono text-foreground" data-testid="text-datadir">{h.dataDir}</span></p>}
+          {h.logFile && <p>Log: <span className="break-all font-mono text-foreground" data-testid="text-logfile">{h.logFile}</span></p>}
+          {!h.canQuit && <p data-testid="text-remote-quit">You are using this board from another device, so it can only be stopped on the computer it runs on.</p>}
         </div>
       )}
+    </Panel>
+  );
+}
+
+interface NetworkInfo {
+  lan: boolean; lanFixedByConfig: boolean; canToggle: boolean; port: number; policy: "open" | "code" | "strict"; hostname: string;
+  localUrl: string; urls: string[]; plainUrls: string[]; code: string | null; joinUrls: string[]; playerUrls: string[];
+  tls: { selfSigned: boolean; fingerprint: string; expires: string; names: string[] } | null; devices: number;
+  client: { local: boolean; address: string; secure: boolean };
+}
+
+function CopyRow({ label, value, testId }: { label: string; value: string; testId: string }) {
+  const [done, setDone] = useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(value); setDone(true); setTimeout(() => setDone(false), 1500); } catch { /* not available on plain HTTP; the text can still be selected */ }
+  };
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-28 shrink-0 text-xs text-muted-foreground">{label}</span>
+      <span className="min-w-0 flex-1 select-all break-all rounded bg-muted px-2 py-1 font-mono text-xs text-foreground" data-testid={testId}>{value}</span>
+      <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" onClick={copy} aria-label={`Copy ${label}`} data-testid={`${testId}-copy`}>{done ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}</Button>
+    </div>
+  );
+}
+
+const FIREWALL: Record<string, string> = {
+  windows: "Windows asks once whether Node.js may accept connections. Choose Allow for private networks.",
+  macos: "If the macOS firewall is on, allow incoming connections for node when asked (System Settings, Network, Firewall).",
+  linux: "If a firewall is active, open the port, for example: sudo ufw allow PORT/tcp",
+};
+
+/** Same machine, or server here and browsers elsewhere. */
+function NetworkPanel() {
+  const { toast } = useToast();
+  const { data: n } = useQuery<NetworkInfo>({ queryKey: ["/api/network"], retry: false, staleTime: 0 });
+  const { data: h } = useQuery<Health>({ queryKey: ["/api/health"], retry: false });
+  const done = (r: Response) => r.json().then((j) => queryClient.setQueryData(["/api/network"], j));
+  const fail = async (e: unknown) => toast({ title: "Other devices", description: await errMessage(e), variant: "destructive" });
+  const toggle = useMutation({ mutationFn: (lan: boolean) => apiRequest("PUT", "/api/network", { lan }), onSuccess: done, onError: fail });
+  const renew = useMutation({ mutationFn: () => apiRequest("POST", "/api/network/code"), onSuccess: (r) => { done(r); toast({ title: "New access code", description: "Every other device has been signed out." }); }, onError: fail });
+  if (!n) return null;
+  const fw = FIREWALL[h?.os ?? ""]?.replace("PORT", String(n.port));
+  return (
+    <Panel title="Other devices" icon={<Network className="h-4 w-4" />} testId="panel-network"
+      actions={n.canToggle ? (
+        <label className="flex items-center gap-2 text-xs text-muted-foreground">
+          {toggle.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{n.lan ? "On" : "Off"}
+          <Switch checked={n.lan} disabled={toggle.isPending} onCheckedChange={(v) => toggle.mutate(v)} aria-label="Let other devices use this board" data-testid="switch-lan" />
+        </label>
+      ) : undefined}>
+      <div className="space-y-3 text-xs text-muted-foreground">
+        <p data-testid="text-network-mode">
+          {n.lan
+            ? <>DM Board is reachable from other devices on your network. {n.client.local ? "You are on the computer it runs on." : <>You are connected from <span className="font-mono text-foreground">{n.client.address}</span>.</>}</>
+            : <>DM Board only answers on this computer. Switch this on to run the board here and use it from a laptop, tablet or TV elsewhere on your network.</>}
+        </p>
+        {n.lanFixedByConfig && <p>Network access is set by DMBOARD_HOST in config.env, so it cannot be switched off here.</p>}
+        {n.lan && n.urls.length === 0 && <p className="flex gap-2 text-foreground"><AlertTriangle className="h-4 w-4 shrink-0 text-primary" />This computer has no network address right now. Connect it to a network and reload this page.</p>}
+        {n.lan && n.urls.length > 0 && (
+          <div className="space-y-1.5">
+            {n.urls.map((u, i) => <CopyRow key={u} label={i === 0 ? "Address" : ""} value={u} testId={`text-lan-url-${i}`} />)}
+            {n.code && <CopyRow label="Access code" value={n.code} testId="text-access-code" />}
+            <CopyRow label={n.code ? "Link with code" : "Dashboard"} value={n.joinUrls[0]} testId="text-join-url" />
+            <CopyRow label="Player screen" value={n.playerUrls[0]} testId="text-player-url" />
+          </div>
+        )}
+        {n.lan && (
+          <ul className="list-disc space-y-1 pl-4">
+            {n.code
+              ? <li>Each device is asked for the access code once. The links above carry the code, which is handy for a TV; treat them like a password. {n.devices > 0 ? `${n.devices} device${n.devices === 1 ? " is" : "s are"} signed in.` : "No other device is signed in yet."}</li>
+              : <li className="text-foreground">No access code is required (DMBOARD_ACCESS=open): anyone who can reach the address can use the board.</li>}
+            {n.policy === "strict" && <li>Strict access is on: browsers on this computer need the code as well.</li>}
+            {n.tls?.selfSigned && <li>The connection is encrypted with a certificate made on this computer, so each browser shows a warning the first time. Choose Advanced, then accept or proceed. The certificate ends in <span className="font-mono text-foreground">{n.tls.fingerprint.slice(-17)}</span>.</li>}
+            {n.tls && !n.tls.selfSigned && <li>The connection uses the certificate from DMBOARD_TLS_CERT.</li>}
+            {!n.tls && <li>HTTPS is off, so other devices can play sound but cannot choose a sound output from the page.</li>}
+            {n.tls && n.plainUrls.length > 0 && <li>For a device that refuses the certificate, such as some TV browsers, {n.plainUrls[0]} also works. It is not encrypted and cannot choose a sound output.</li>}
+            <li>Sound plays on the device whose browser shows the board, not on this computer.</li>
+            {fw && <li>{fw}</li>}
+          </ul>
+        )}
+        {n.lan && n.code && (
+          <Button size="sm" variant="secondary" onClick={() => renew.mutate()} disabled={renew.isPending} data-testid="button-new-code"><RefreshCw className="mr-1.5 h-3.5 w-3.5" />New code, sign other devices out</Button>
+        )}
+      </div>
     </Panel>
   );
 }
@@ -140,6 +236,7 @@ export default function SettingsPage() {
       <CompendiumSync />
       <AudioHelp />
       <StoragePanel />
+      <NetworkPanel />
       <DesktopApp />
     </div>
   );

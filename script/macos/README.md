@@ -13,7 +13,7 @@ DM Board.app/Contents/
   Resources/app/dist         server bundle (index.cjs) and web client (public/)
   Resources/app/node_modules run-time modules that are not compiled into the bundle
   Resources/runtime/<arch>   node.gz, better_sqlite3.node.gz, SHA256SUMS (arm64 and x64)
-  Resources/LICENSES         Node.js and better-sqlite3 licences
+  Resources/LICENSES         DM Board (GPL 3), Node.js and better-sqlite3 licences
   _CodeSignature             ad hoc seal
 ```
 
@@ -28,9 +28,13 @@ Optional `~/Library/Application Support/DM Board/config.env`:
 
 ```
 DMBOARD_PORT=8420                      # first port to try
-DMBOARD_HOST=0.0.0.0                   # let other devices on the network reach the board
-DMBOARD_BROWSER=auto                   # auto (Firefox, then Chrome, then default) | firefox | chrome | default | a bundle id
+DMBOARD_HOST=0.0.0.0                   # this Mac is a server for other devices (HTTPS and an access code)
+DMBOARD_BROWSER=auto                   # auto (Firefox, then Chrome, then default) | firefox | chrome | default | none | a bundle id
+DMBOARD_SERVER=https://192.168.1.20:8420   # this Mac only opens a board that runs on another machine
 ```
+
+The remaining settings (`DMBOARD_ACCESS`, `DMBOARD_TLS`, `DMBOARD_TLS_CERT`,
+`DMBOARD_TLS_KEY`) are described in the main README.
 
 ## Build prerequisites (Linux)
 
@@ -56,6 +60,8 @@ script/macos/test-launcher.sh "<path>/DM Board.app"   # launcher test on Linux
   clears the download flag; System Settings > Privacy & Security > Open Anyway also works.
 - `macho.py bundle` re-checks the seal (code pages, Info.plist and CodeResources slots,
   every resource hash) because Apple's `codesign --verify` is not available on Linux.
-- Nothing here runs on a real Mac. Mounting the image, the Finder window layout, the
-  native stub and the first-launch flow are unverified until someone opens the DMG on
-  macOS; `test-launcher.sh` covers the launcher and server on Linux with stand-ins.
+- This script and `test-launcher.sh` run on Linux with stand-ins for the macOS tools.
+  The real thing is exercised by `script/ci/test-macos.sh`, which the workflow runs on
+  GitHub's macOS runners (Apple Silicon and Intel): it mounts the image, copies the app
+  to Applications, launches it and drives the dashboard in Firefox and Chrome. The
+  Gatekeeper prompt itself cannot be automated and is not covered.

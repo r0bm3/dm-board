@@ -50,6 +50,7 @@ cp "node-$NODE_VERSION.exe" "$STAGE/runtime/node.exe"
 tar xzf "$s" -C "$STAGE/runtime" --strip-components=2 build/Release/better_sqlite3.node
 cp "node-$NODE_VERSION-LICENSE" "$STAGE/LICENSES/node.txt"
 cp "$ROOT/node_modules/better-sqlite3/LICENSE" "$STAGE/LICENSES/better-sqlite3.txt"
+cp "$ROOT/LICENSE" "$STAGE/LICENSES/DM-Board-GPL-3.0.txt"
 
 # Windowed stub with the icon and version details; it runs node.exe hidden.
 IFS=. read -r V1 V2 V3 _ <<<"$VERSION.0.0"

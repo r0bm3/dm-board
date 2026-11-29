@@ -48,6 +48,7 @@ tar xJf "$f" -C "$STAGE/runtime" --strip-components=2 "node-$NODE_VERSION-linux-
 tar xJf "$f" -O "node-$NODE_VERSION-linux-x64/LICENSE" > "$STAGE/LICENSES/node.txt"
 tar xzf "$s" -C "$STAGE/runtime" --strip-components=2 build/Release/better_sqlite3.node
 cp "$ROOT/node_modules/better-sqlite3/LICENSE" "$STAGE/LICENSES/better-sqlite3.txt"
+cp "$ROOT/LICENSE" "$STAGE/LICENSES/DM-Board-GPL-3.0.txt"
 chmod 755 "$STAGE/runtime/node"
 cp "$SRC/dm-board.sh" "$SRC/$APP_ID.desktop" "$SRC"/icon-*.png "$STAGE/"
 sed "s/@VERSION@/$VERSION/; s/@DATE@/$(date -u +%Y-%m-%d)/" "$SRC/$APP_ID.metainfo.xml" > "$STAGE/$APP_ID.metainfo.xml"

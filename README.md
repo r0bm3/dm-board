@@ -6,7 +6,10 @@ party tracking, and fast search across your D&D Beyond content. It runs as a sma
 local server and you use it in a browser.
 
 It ships as a desktop package for macOS, Windows and Linux, and it can also be run
-from source.
+from source. The server and the browser can sit on the same computer, or the server
+can run on one machine while laptops, tablets and a TV on your network use it.
+
+DM Board is free software under the GNU General Public License, version 3 or later.
 
 > ## This project was vibe coded
 >
@@ -34,6 +37,7 @@ from source.
 - [Install](#install)
 - [Browsers](#browsers)
 - [Using it](#using-it)
+- [Same machine or separate machines](#same-machine-or-separate-machines)
 - [D&D Beyond](#dd-beyond)
 - [Where your data lives](#where-your-data-lives)
 - [Configuration](#configuration)
@@ -205,12 +209,162 @@ selection may be missing.
 - **Maps**: upload a map, send it to the player screen, and paint to reveal it.
 - **Party**: add characters by hand or import them from D&D Beyond.
 - **Compendium**: search, or use the search box in the header from any screen.
-- **Settings**: link D&D Beyond, build the compendium cache, see storage use, and
-  quit the desktop app.
+- **Settings**: link D&D Beyond, build the compendium cache, see storage use, let
+  other devices in, and quit the desktop app.
 
 To show the player screen on a TV, open `http://127.0.0.1:8420/#/player` in a second
 browser window, drag it to the TV, and use the browser's own full-screen shortcut.
-To reach the board from another device on your network, see `DMBOARD_HOST` below.
+To reach the board from another device on your network, see the next section.
+
+## Same machine or separate machines
+
+DM Board has two parts: a server that holds your data and files, and the browser that
+shows the board. They can be arranged in two ways, and the same packages and the same
+source do both.
+
+| | Same machine | Separate machines |
+| --- | --- | --- |
+| Server listens on | `127.0.0.1` only | every network interface |
+| Address you open | `http://127.0.0.1:8420/` | `https://<server address>:8420/` |
+| Who gets in | browsers on that computer | browsers on that computer, plus any device that enters the access code |
+| Encryption | not needed, traffic never leaves the computer | HTTPS with a certificate the server makes for itself |
+| This is the default | yes | no, you switch it on |
+
+### Same machine
+
+Nothing to set up. Install the package, start it, and the dashboard opens in your
+browser. Nothing outside the computer can connect.
+
+### Separate machines
+
+Use this to run the board on a desktop or a small always-on machine and control it
+from a laptop, to put the player screen on a tablet, or to let a co-DM in.
+
+**On the machine that will be the server**
+
+1. Open **Settings > Other devices** and switch on **Let other devices on this
+   network use the board**. The server starts listening on the network straight away;
+   no restart is needed.
+2. The panel now shows the address for other devices, an **access code** such as
+   `K7QM-4XPD`, a link that already contains the code, and a link for the player screen.
+
+The same thing can be done without the browser by putting `DMBOARD_HOST=0.0.0.0` in
+`config.env` (see [Configuration](#configuration)). The address and the access code
+are then written to the log each time the server starts.
+
+**On every other device**
+
+1. Open the address shown in the panel, for example `https://192.168.1.20:8420/`, or
+   use the link that contains the code.
+2. The browser warns that the certificate is not trusted. That is expected: the
+   server made the certificate itself, so no authority vouches for it. Choose
+   **Advanced** and continue (Firefox: **Accept the Risk and Continue**; Chrome:
+   **Proceed to ...**). The connection is still encrypted.
+3. Enter the access code. The device is remembered for 180 days.
+
+**What to know**
+
+- **Sound plays on the device whose browser pressed the button**, not on the server.
+  If the speakers are plugged into the server, press the pads in a browser on the
+  server. A second device is useful for the player screen, the compendium, timers
+  and dice.
+- A browser on the server itself is never asked for the code.
+- **New code** in the same panel replaces the access code and signs every other
+  device out.
+- After eight wrong codes from one address, that address is refused until those
+  attempts are ten minutes old.
+- Only a browser on the server, or the launcher on the server, can shut the server
+  down. Other devices do not see the quit button.
+- The plain `http://<server address>:8420/` address answers too, on the same port,
+  and offers a link to the HTTPS one. Use HTTPS: browsers only allow choosing a sound
+  output on a secure page, and over plain HTTP the access code crosses your network
+  unencrypted.
+- **Firewalls.** The server's port (8420 by default) has to be reachable. Windows
+  asks whether to allow the connection the first time; allow it for private
+  networks. On macOS, if the firewall is on, allow incoming connections for `node`
+  when asked. On Linux with `ufw` enabled: `sudo ufw allow 8420/tcp`.
+- This is meant for a home network. Do not forward the port to the internet.
+
+### A machine that is only a client
+
+On a computer that should open somebody else's board instead of starting its own,
+install the package and put the server's address in `config.env`:
+
+```sh
+DMBOARD_SERVER=https://192.168.1.20:8420
+```
+
+Starting DM Board on that computer then only opens the browser at that address, using
+the same Firefox, Chrome, default order. No server is started and no data is stored
+there. A bookmark in the browser does the same job.
+
+### A server with no screen
+
+The server does not need a desktop. With the Flatpak:
+
+```sh
+# Listen on the network, and do not try to open a browser.
+mkdir -p ~/.var/app/com.dmboard.DMBoard/data/dm-board
+cat > ~/.var/app/com.dmboard.DMBoard/data/dm-board/config.env <<'EOF'
+DMBOARD_HOST=0.0.0.0
+DMBOARD_BROWSER=none
+EOF
+
+flatpak run com.dmboard.DMBoard    # stays in the foreground; Ctrl-C stops it
+```
+
+From source, on Linux, macOS or Windows:
+
+```sh
+npm ci && npm run build
+mkdir -p ~/dm-board-data && cd ~/dm-board-data    # the server keeps its data in the current folder
+HOST=0.0.0.0 PORT=8420 node /path/to/dm-board/dist/index.cjs
+```
+
+On Windows PowerShell, set the variables first:
+`$env:HOST="0.0.0.0"; $env:PORT="8420"; node C:\path\to\dm-board\dist\index.cjs`.
+
+The start-up output names the address and the access code:
+
+```
+serving on 0.0.0.0:8420
+other devices: https://192.168.1.20:8420/
+access code for other devices: K7QM-4XPD
+```
+
+To keep it running on a Linux machine, a systemd user service is enough. Save this
+as `~/.config/systemd/user/dm-board.service`, adjusting the two paths:
+
+```ini
+[Unit]
+Description=DM Board
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/dm-board-data
+Environment=HOST=0.0.0.0
+Environment=PORT=8420
+ExecStart=/usr/bin/node %h/dm-board/dist/index.cjs
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now dm-board   # start now and at every login
+loginctl enable-linger "$USER"           # keep it running while you are logged out
+journalctl --user -u dm-board -n 20      # read the address and the access code
+```
+
+### Behind a reverse proxy
+
+If you put the server behind nginx, Caddy or similar on the same machine, every
+request reaches DM Board from `127.0.0.1`. Requests that carry forwarding headers
+(`X-Forwarded-For`, `Forwarded`) are never treated as local, but not every proxy adds
+them, so set `DMBOARD_ACCESS=strict`. Every browser then needs the access code,
+including one on the server. Let the proxy handle HTTPS and set `DMBOARD_TLS=off`.
 
 ## D&D Beyond
 
@@ -260,50 +414,86 @@ back up or move your setup, copy that folder while DM Board is not running.
 
 ## Configuration
 
-Create `config.env` in the data folder to change the defaults, one setting per line:
+Create `config.env` in the data folder to change the defaults, one setting per line.
+Everything is optional.
 
 ```sh
 DMBOARD_PORT=8420       # first port to try; the next nine are tried if it is busy
-DMBOARD_HOST=127.0.0.1  # 0.0.0.0 lets other devices on your network reach the board
-DMBOARD_BROWSER=auto    # auto | firefox | chrome | default
+DMBOARD_HOST=127.0.0.1  # 0.0.0.0 makes this machine a server for other devices
+DMBOARD_BROWSER=auto    # auto | firefox | chrome | default | none
                         # or a bundle id (macOS) / full path to a browser (Windows, Linux)
+DMBOARD_SERVER=         # https://address:8420 of a DM Board on another machine:
+                        # this machine then only opens a browser there
+DMBOARD_ACCESS=code     # code:   other devices need the access code (default)
+                        # strict: every browser needs it, this machine included
+                        # open:   nobody needs it. Only for a network you fully control
+DMBOARD_TLS=auto        # auto: HTTPS for other devices with a self-made certificate
+                        # off:  plain HTTP only, for use behind a reverse proxy
+DMBOARD_TLS_CERT=       # path to your own certificate (PEM), with DMBOARD_TLS_KEY
+DMBOARD_TLS_KEY=        # path to its private key (PEM)
 ```
 
 Port 8420 is used because 5000 and 7000 are taken by AirPlay Receiver on macOS.
 
-Setting `DMBOARD_HOST=0.0.0.0` is how you put the player screen on a tablet or let a
-second device control the board. Read the next section first.
+`DMBOARD_HOST` in `config.env` and the switch under **Settings > Other devices** do
+the same thing. When the file sets it, the switch is locked and says so.
+
+The self-made certificate is kept in `tls/` inside the data folder. It names the
+machine's host name and its network addresses, and it is replaced automatically when
+those change, which means other devices see the warning again after the server gets
+a new address. Give the server a fixed address in your router to avoid that.
 
 ## Security and privacy
 
-- By default the server listens on `127.0.0.1` only, so nothing outside your computer
-  can reach it. In that mode it also rejects requests whose `Host` or `Origin` header
-  is not a local address, which blocks other websites from talking to it through your
-  browser.
-- **There is no login.** If you set `DMBOARD_HOST=0.0.0.0`, everyone on your network
-  can use the board, including the Settings screen. Only do that on a network you trust.
-- Browsers allow output selection and microphone prompts only on secure origins.
-  `http://127.0.0.1` counts as one; `http://<your-lan-address>` does not, so output
-  selection is unavailable on other devices.
+- **By default the server listens on `127.0.0.1` only**, so nothing outside your
+  computer can reach it. It also rejects requests whose `Host` header is not a local
+  name, which stops another website from reaching the board through your browser by
+  pointing its own name at `127.0.0.1`.
+- **Requests that change anything must come from the board's own pages.** A request
+  whose `Origin` does not match the address it was sent to is refused.
+- **Other devices need the access code.** It is eight letters and digits, made at
+  random on first use, and stored in `data.db`. A device that enters it gets a
+  session cookie (`HttpOnly`, `SameSite=Strict`, and `Secure` over HTTPS) that lasts
+  180 days. Only a hash of each session is stored. Wrong codes are rate limited.
+- **Everyone with the code has full control**, including the Settings screen, your
+  uploads and the linked D&D Beyond account. There are no separate player and DM
+  accounts. Give the code to people you would hand the laptop to.
+- **HTTPS for other devices uses a self-made certificate.** It encrypts the
+  connection but cannot prove to a browser that the server is really yours, which is
+  why browsers warn. On a home network that is an acceptable trade. If you want a
+  certificate browsers trust, supply your own with `DMBOARD_TLS_CERT` and
+  `DMBOARD_TLS_KEY`.
+- **Stopping the server** takes either a browser on the server itself or the
+  launcher, which proves itself with a token from `server.token` in the data folder.
+  That file is created at each start. On macOS and Linux only your user account can
+  read it; on Windows it sits in your own profile folder.
 - DM Board sends nothing anywhere except to D&D Beyond, and only when you link an
   account, sync the compendium, refresh the party or open an entry whose artwork is
-  not cached yet. There is no telemetry.
-- The D&D Beyond session cookie is stored unencrypted in `data.db`.
+  not cached yet. There is no telemetry and there are no analytics.
+- The D&D Beyond session cookie and the access code are stored unencrypted in
+  `data.db`. Anyone who can read your data folder can read them. The cookie is never
+  sent to a browser.
+- **Never commit or share your data folder.** `data.db`, `uploads/`, `tls/`,
+  `server.token` and `.env` files are listed in `.gitignore` for that reason.
+- This code has not had a security review. See the notice at the top.
 
 ## Run from source
 
-Requirements: Node.js 20 or 22 and npm. A C++ toolchain is only needed if no prebuilt
-SQLite module exists for your platform.
+Requirements: Node.js 20 or 22, npm and git. A C++ toolchain is only needed if no
+prebuilt SQLite module exists for your platform. The same commands work on macOS,
+Windows and Linux.
 
 ```sh
 git clone https://github.com/r0bm3/dm-board.git
 cd dm-board
 npm ci            # install dependencies exactly as locked
 
-npm run dev       # development server with hot reload on http://localhost:5000
+npm run dev       # development server with hot reload on http://127.0.0.1:5000
 npm run check     # TypeScript type check
 npm run build     # production build into dist/
-npm start         # run the production build
+npm start         # run the production build on http://127.0.0.1:5000
+
+node script/desktop/server-check.mjs   # after a build: checks both layouts end to end
 ```
 
 Environment variables read by the server:
@@ -311,32 +501,50 @@ Environment variables read by the server:
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `PORT` | `5000` | Port to listen on |
-| `HOST` | `0.0.0.0` | Address to bind. The desktop packages set `127.0.0.1` |
-| `NODE_ENV` | | `production` serves the built client from `dist/public` |
-| `DMBOARD_PACKAGED` | | `1` enables `/api/quit` and the local-only request guard |
+| `HOST` | `127.0.0.1` | Address to bind. `0.0.0.0` lets other devices connect |
+| `DMBOARD_ACCESS` | `code` when built, `open` under `npm run dev` | Who needs the access code: `open`, `code` or `strict` |
+| `DMBOARD_TLS` | `auto` when built, `off` under `npm run dev` | `off` disables HTTPS for other devices |
+| `DMBOARD_TLS_CERT`, `DMBOARD_TLS_KEY` | | Your own certificate and key (PEM files) |
+| `DMBOARD_PACKAGED` | | `1` when started by a desktop launcher |
+| `DMBOARD_LOG` | | Path of the log file, shown in Settings |
 | `BETTER_SQLITE3_BINDING` | | Path to a specific native SQLite module |
 
-The server writes `data.db` and `uploads/` into its working directory.
+The desktop launchers translate `DMBOARD_PORT` and `DMBOARD_HOST` from `config.env`
+into `PORT` and `HOST`, and pass the other `DMBOARD_` settings through unchanged.
+
+The server writes `data.db`, `uploads/`, `tls/` and `server.token` into its working
+directory. `npm run dev` skips the access code, so keep it on `127.0.0.1`.
 
 ## Project layout
 
 ```
 client/                React front end (Vite, Tailwind, shadcn/ui, wouter hash routing)
   src/pages/           Maps, Party, PlayerView, Settings and the simple page wrappers
-  src/components/      Sounds, Timers, Dice, Initiative, Compendium, MapStage, Shell
+  src/components/      Sounds, Timers, Dice, Initiative, Compendium, MapStage, Shell,
+                       AccessGate (the access-code prompt)
   src/lib/             audio engine, dice parser, event tables, scenes, sound pack index
   src/data/            folk-horror.json: the sound pack with per-file credits
   public/packs/        the bundled audio files
 server/                Express server
-  index.ts             start-up, binding, logging
+  index.ts             start-up, logging, shutdown
+  platform.ts          everything that differs between macOS, Windows and Linux:
+                       data folder, signals, file locks, network addresses, quit token
+  network.ts           same-machine and separate-machine modes: binding, HTTP and
+                       HTTPS on one port, certificate, access code, sessions
   routes.ts            REST API (assets, events, party, scenes, player screen, storage)
   storage.ts           SQLite access through better-sqlite3 and Drizzle
   ddb.ts               D&D Beyond session, campaigns and characters
   compendium.ts        D&D Beyond compendium sync and full-text search
 shared/schema.ts       database tables and shared types
 script/                packaging and tests (see below)
+  desktop/launcher.cjs     launcher for Windows and Linux
+  macos/launch.sh          launcher for macOS
+  desktop/server-check.mjs server checks for both layouts, on any system
+  desktop/browser-smoke.mjs  walk-through in a real Firefox or Chrome
+  ci/                      tests run against the installed packages on each system
 .github/workflows/     builds the packages and tests them on each operating system
 PACKAGING.md           how the three packages are built and how they start
+LICENSE                GNU General Public License, version 3
 ```
 
 Design choices worth knowing:
@@ -368,8 +576,9 @@ builds the packages, and tests them. Start it from **Actions > Packages > Run
 workflow**, or push a tag such as `v1.1.0` to also publish a release with the three
 files attached.
 
-In a private repository this workflow uses your GitHub Actions minutes, and the macOS
-and Windows jobs are billed at a higher rate than the Linux ones.
+GitHub does not charge for standard hosted runners in public repositories, so the
+workflow costs nothing to run here. In a private fork it draws on that account's
+included Actions usage.
 
 ## What has been tested
 
@@ -387,8 +596,12 @@ _Results pending: this section is filled in from the first green workflow run._
 - **Windows on ARM and Linux on ARM** are not built.
 - **D&D Beyond** access is unofficial and can break whenever their site changes. The
   session cookie expires and has to be pasted again when it does.
-- **One DM, one board.** There are no user accounts, and two browsers editing the
-  same thing at once will overwrite each other.
+- **One DM, one board.** There is one access code and no separate accounts, and two
+  browsers editing the same thing at once will overwrite each other.
+- **Sound follows the browser.** Audio plays on the device that pressed the button.
+  The server cannot play sound on its own speakers for a remote browser.
+- **The two-machine layout was tested on one machine**, by connecting to the server
+  through its network address. See [What has been tested](#what-has-been-tested).
 - **AirPlay** has no direct sender in Firefox or Chrome. Select the AirPlay device as
   the system's sound output instead.
 - **The Crooked Moon scenes** were assembled from the book's chapter and location
@@ -416,6 +629,21 @@ extra characters. Unlink, sign in to dndbeyond.com again, and paste a fresh valu
 **macOS says the app is damaged or cannot be opened.** Run
 `xattr -cr "/Applications/DM Board.app"` and open it again.
 
+**Another device cannot connect.** Check that **Settings > Other devices** is switched
+on, that both devices are on the same network, and that the address starts with
+`https://`. Then check the firewall on the server (see
+[Separate machines](#separate-machines)). Guest Wi-Fi networks often stop devices
+from seeing each other.
+
+**The browser says the connection is not private.** Expected for the self-made
+certificate. Choose **Advanced** and continue. It appears again when the server's
+address changes.
+
+**"Too many wrong codes."** Wait ten minutes, or restart DM Board on the server.
+
+**I lost the access code.** It is shown under **Settings > Other devices** in a browser
+on the server, and written to the log at every start while network access is on.
+
 **Something else.** Look at the log listed under
 [Where your data lives](#where-your-data-lives). It records every start, the port, and
 any error the server reported.
@@ -439,13 +667,35 @@ the `LICENSES` folder of each package.
 
 ## Licence and trademarks
 
-The code in this repository is released under the MIT licence, as declared in
-`package.json`.
+DM Board is free software: you can redistribute it and modify it under the terms of
+the **GNU General Public License, version 3 or (at your option) any later version**,
+as published by the Free Software Foundation. The full text is in [`LICENSE`](LICENSE).
+
+DM Board is distributed in the hope that it will be useful, but **without any
+warranty**; without even the implied warranty of merchantability or fitness for a
+particular purpose. See the licence for details.
+
+In practice: you may use, study, change and share it. If you distribute it, changed
+or not, you have to do so under the same licence and make the source available.
+
+What the licence does not cover:
+
+- **The bundled sounds** keep their own licences (CC0 1.0 and CC BY 4.0), listed
+  under [Sounds and credits](#sounds-and-credits).
+- **Node.js and the npm dependencies** keep theirs. They are permissive licences (MIT,
+  ISC, BSD, Apache 2.0) that allow distribution together with GPL software.
+- **Anything you sync from D&D Beyond.** That content belongs to its publishers, is
+  stored only in your own data folder, and is not part of this repository.
 
 DM Board is an unofficial fan project. It is not affiliated with, endorsed by or
 sponsored by Wizards of the Coast, D&D Beyond or the publishers of *The Crooked Moon*.
 Dungeons & Dragons, D&D Beyond, *The Deck of Many Things* and *The Book of Many
 Things* are trademarks of Wizards of the Coast LLC. *The Crooked Moon* is the property
-of its publisher. The event tables paraphrase card effects for use at the table; no
-rulebook text is reproduced, and none of the compendium content you sync from your own
-account is included in this repository.
+of its publisher.
+
+The built-in event tables contain one-line summaries of card effects, written for
+this project, from the *Deck of Many Things* (which is in the System Reference
+Document 5.1) and from *The Book of Many Things* (which is not). The Crooked Moon
+campaign preset contains scene names based on that book's chapters and locations. No
+rulebook text is reproduced. If you are a rights holder and want something removed,
+open an issue.

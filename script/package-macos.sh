@@ -93,6 +93,7 @@ for arch in arm64 x64; do
 done
 tar xzf "node-$NODE_VERSION-darwin-arm64.tar.gz" -O "node-$NODE_VERSION-darwin-arm64/LICENSE" > "$RES/LICENSES/node.txt"
 cp "$ROOT/node_modules/better-sqlite3/LICENSE" "$RES/LICENSES/better-sqlite3.txt"
+cp "$ROOT/LICENSE" "$RES/LICENSES/DM-Board-GPL-3.0.txt"
 
 cp "$SRC/launch.sh" "$RES/launch.sh"
 cp "$SRC/AppIcon.icns" "$RES/AppIcon.icns"
@@ -123,7 +124,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSHumanReadableCopyright</key><string>DM Board. Bundles Node.js and third-party sounds; see Resources/LICENSES and the in-app credits.</string>
+  <key>NSHumanReadableCopyright</key><string>DM Board is free software under the GNU GPL version 3 or later. Bundles Node.js and third-party sounds; see Resources/LICENSES and the in-app credits.</string>
 </dict>
 </plist>
 PLIST

@@ -8,6 +8,7 @@ import NotFound from "@/pages/not-found";
 import { StoreProvider } from "@/state/store";
 import { Shell } from "@/components/Shell";
 import { EntrySheetHost } from "@/components/Compendium";
+import { AccessGate } from "@/components/AccessGate";
 import { Dashboard, DicePage, TimersPage, SoundsPage, CompendiumPage } from "@/pages/Simple";
 import MapsPage from "@/pages/Maps";
 import PartyPage from "@/pages/Party";
@@ -38,14 +39,16 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <Toaster />
-        <StoreProvider>
-          <Router hook={useHashLocation}>
-            <Switch>
-              <Route path="/player" component={PlayerView} />
-              <Route component={DmApp} />
-            </Switch>
-          </Router>
-        </StoreProvider>
+        <AccessGate>
+          <StoreProvider>
+            <Router hook={useHashLocation}>
+              <Switch>
+                <Route path="/player" component={PlayerView} />
+                <Route component={DmApp} />
+              </Switch>
+            </Router>
+          </StoreProvider>
+        </AccessGate>
       </TooltipProvider>
     </QueryClientProvider>
   );

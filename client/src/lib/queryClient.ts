@@ -3,6 +3,9 @@ import { QueryClient, QueryFunction } from "@tanstack/react-query";
 export const API_BASE = "__PORT_5000__".startsWith("__") ? "" : "__PORT_5000__";
 
 async function throwIfResNotOk(res: Response) {
+  // The server signed this device out (a new access code, or the session ran out):
+  // ask again who we are so the code prompt comes back.
+  if (res.status === 401 && !res.url.includes("/api/access")) queryClient.invalidateQueries({ queryKey: ["/api/access"] });
   if (!res.ok) {
     const text = (await res.text()) || res.statusText;
     throw new Error(`${res.status}: ${text}`);

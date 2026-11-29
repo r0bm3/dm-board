@@ -1,6 +1,11 @@
 // Opens a running DM Board in Firefox and Google Chrome and walks the main screens.
 //
-//   node script/desktop/browser-smoke.mjs [http://127.0.0.1:8420] [firefox,chrome]
+//   node script/desktop/browser-smoke.mjs [http://127.0.0.1:8420] [firefox,chrome] [--split]
+//
+// --split also uses the board the way a second machine would: it switches network access
+// on, opens the board at this machine's network address over HTTPS, signs in with the
+// access code and plays a scene. Requests to the network address reach the server from a
+// non-loopback address, which is what it treats as "another device".
 //
 // Needs playwright-core (npm i --no-save playwright-core), its Firefox build
 // (npx playwright-core install firefox) and an installed Google Chrome.
@@ -84,9 +89,94 @@ async function run(name) {
   await browser.close();
 }
 
+const launch = (name) => {
+  const chromeArgs = ["--use-fake-device-for-media-stream"];
+  return name === "firefox"
+    ? firefox.launch({ firefoxUserPrefs: { "media.navigator.streams.fake": true, "media.navigator.permission.disabled": true } })
+    : chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, args: chromeArgs } : { channel: "chrome", args: chromeArgs });
+};
+
+async function runSplit(name, net) {
+  const remote = net.urls[0].replace(/\/$/, "");
+  const browser = await launch(name);
+  console.log(`\n${name} ${browser.version()} as a second device at ${remote}`);
+  // The certificate is made on the server, so a person clicks through one warning here.
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  const audio = [];
+  page.on("response", (r) => { if (/audio|ogg|mpeg/.test(r.headers()["content-type"] || "")) audio.push(r.status()); });
+
+  await page.goto(`${remote}/#/sounds`);
+  await page.waitForSelector(tid("screen-access"), { timeout: 15000 });
+  check("a new device is asked for the access code", true);
+  await page.fill(tid("input-access-code"), "AAAA-AAAA");
+  await page.click(tid("button-access-submit"));
+  await page.waitForSelector(tid("text-access-error"), { timeout: 10000 });
+  check("a wrong code is turned away", (await page.locator(tid("screen-access")).count()) === 1);
+  await page.fill(tid("input-access-code"), net.code);
+  await page.click(tid("button-access-submit"));
+  await page.waitForSelector(tid("button-start-scene"), { timeout: 15000 });
+  check("the right code opens the board", (await page.locator(tid("screen-access")).count()) === 0);
+
+  const api = await page.evaluate(() => ({ secure: window.isSecureContext, sink: typeof HTMLMediaElement.prototype.setSinkId === "function" }));
+  check("the HTTPS page is a secure context", api.secure);
+  check("output routing is available on the second device", api.sink);
+  await page.click(tid("button-start-scene"));
+  await page.waitForTimeout(2500);
+  const playing = await page.getByText("● playing").count();
+  check("a scene plays on the second device", playing > 0 && audio.some((x) => x === 200 || x === 206), `${playing} pads playing, ${audio.length} audio responses`);
+  await page.click(tid("button-stop-all"));
+
+  await page.goto(`${remote}/#/settings`);
+  await page.waitForSelector(tid("panel-network"), { timeout: 10000 });
+  check("settings say the board is used from another device", /connected from/.test(await page.locator(tid("text-network-mode")).innerText()));
+  check("the second device cannot quit the server", (await page.locator(tid("button-quit")).count()) === 0);
+  await page.reload();
+  await page.waitForSelector(tid("panel-network"), { timeout: 10000 });
+  check("the device stays signed in after a reload", (await page.locator(tid("screen-access")).count()) === 0);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/split-${name}-settings.png`, fullPage: true });
+  await context.close();
+
+  // A TV: opened with the link that carries the code, straight to the player screen.
+  const tv = await browser.newContext({ viewport: { width: 1920, height: 1080 }, ignoreHTTPSErrors: true });
+  const screen = await tv.newPage();
+  await screen.goto(net.playerUrls[0]);
+  await screen.waitForTimeout(1500);
+  check("the player screen link signs a TV in", /#\/player$/.test(screen.url()) && (await screen.locator(tid("screen-access")).count()) === 0, screen.url().replace(/code=[^&]+/, "code=…"));
+  await tv.close();
+
+  // A stranger: the page loads, the board does not.
+  const other = await browser.newContext({ ignoreHTTPSErrors: true });
+  const p2 = await other.newPage();
+  await p2.goto(`${remote}/#/party`);
+  await p2.waitForSelector(tid("screen-access"), { timeout: 15000 });
+  check("a device without the code sees only the code prompt", (await p2.locator(tid("panel-network")).count()) === 0);
+  await other.close();
+
+  check("no script errors on the second device", errors.length === 0, errors.slice(0, 3).join(" | "));
+  await browser.close();
+}
+
 for (const name of wanted) {
   try { await run(name); }
   catch (e) { failed++; console.log(`  FAIL  ${name}: ${String(e.message || e).split("\n")[0]}`); }
+}
+
+if (process.argv.includes("--split")) {
+  const put = (lan) => fetch(`${base}/api/network`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lan }) }).then((r) => r.json());
+  const before = await fetch(`${base}/api/network`).then((r) => r.json());
+  const net = before.lan ? before : await put(true);
+  if (!net.lan || !net.urls?.length || !net.code) {
+    failed++; console.log(`\n  FAIL  network access could not be switched on: ${JSON.stringify(net).slice(0, 200)}`);
+  } else {
+    for (const name of wanted) {
+      try { await runSplit(name, net); }
+      catch (e) { failed++; console.log(`  FAIL  ${name} (second device): ${String(e.message || e).split("\n")[0]}`); }
+    }
+  }
+  if (!before.lan) await put(false);
 }
 console.log(failed ? `\n${failed} failed` : "\nall passed");
 process.exit(failed ? 1 : 0);

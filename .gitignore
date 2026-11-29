@@ -19,3 +19,5 @@ uploads/
 release/
 .package-windows/
 .package-flatpak/
+tls/
+server.token

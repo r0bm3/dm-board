@@ -4,7 +4,7 @@
   <name>DM Board</name>
   <summary>Dungeon master dashboard that runs in your browser</summary>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>MIT</project_license>
+  <project_license>GPL-3.0-or-later</project_license>
   <description>
     <p>DM Board runs a small local server and opens its dashboard in your browser:
     a scene-based soundboard, timers with random events, a dice roller, maps,
