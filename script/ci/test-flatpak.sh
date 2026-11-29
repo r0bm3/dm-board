@@ -107,6 +107,12 @@ grep '\[launcher\] opened' "$LOG" | tail -1 | sed 's/^/    /'
 check "host Firefox was asked to open the dashboard" "grep -qx 'firefox http://127.0.0.1:8420/' '$CALLS'"
 flatpak run "$ID" --quit
 for i in $(seq 20); do kill -0 $run 2>/dev/null || break; sleep 0.5; done
+
+echo "opt-in: port 443 chosen in the settings (sudo stands in for the password prompt)"
+out="$(flatpak run --command=/app/lib/dm-board/runtime/node --filesystem="$PWD/script/desktop:ro" "$ID" "$PWD/script/desktop/server-check.mjs" --port-443 \
+  --entry /app/lib/dm-board/app/dist/index.cjs --binding /app/lib/dm-board/runtime/better_sqlite3.node 2>&1)"; rc=$?
+echo "$out" | sed 's/^/    /'
+check "port 443 is set up from inside the sandbox and served there" "[ $rc = 0 ] && echo '$out' | grep -q 'ok    port 443: the server starts on it' && echo '$out' | grep -q 'says so in /etc/sysctl.d'"
 flatpak override --user --reset "$ID"
 
 echo "uninstall"

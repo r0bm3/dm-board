@@ -315,7 +315,7 @@ selection may be missing.
 - **Settings**: link D&D Beyond, build the compendium cache, see storage use, let
   other devices in, and quit the desktop app.
 
-To show the map on a TV, open `http://127.0.0.1:8420/#/player/tv` in a second
+To show the map on a TV, open `https://127.0.0.1:8420/#/player/tv` in a second
 browser window, drag it to the TV, and use the browser's own full-screen shortcut.
 To reach the board from another device on your network, see the next section.
 
@@ -328,15 +328,30 @@ source do both.
 | | Same machine | Separate machines |
 | --- | --- | --- |
 | Server listens on | `127.0.0.1` only | every network interface |
-| Address you open | `http://127.0.0.1:8420/` | `https://<server address>:8420/` |
+| Address you open | `https://127.0.0.1:8420/` | `https://<server address>:8420/` |
 | Who gets in | browsers on that computer | browsers on that computer, plus any device that enters the access code |
-| Encryption | not needed, traffic never leaves the computer | HTTPS with a certificate the server makes for itself |
+| Encryption | HTTPS with a certificate the server makes for itself | the same, with a second certificate that names the server's network addresses |
 | This is the default | yes | no, you switch it on |
 
 ### Same machine
 
 Nothing to set up. Install the package, start it, and the dashboard opens in your
 browser. Nothing outside the computer can connect.
+
+The dashboard is served over HTTPS here as well, at `https://127.0.0.1:8420/`. The
+first time, the browser warns that the certificate is not trusted, because DM Board
+made it itself and no authority vouches for it. Choose **Advanced** and continue
+(Firefox: **Accept the Risk and Continue**; Chrome: **Proceed to 127.0.0.1**). Firefox
+remembers that; Chrome asks again from time to time. The certificate for this address
+is separate from the one other devices see and lasts 825 days, so the exception is not
+lost when the computer's network address changes.
+
+Plain HTTP still exists on `127.0.0.1` for two things only. A browser that opens
+`http://127.0.0.1:8420/` is sent on to the HTTPS address, which is how the launcher
+opens the dashboard. And the launcher asks the server whether it is running and tells
+it to stop over plain HTTP, on connections that never leave the computer. The page
+itself is not served over plain HTTP, so the browser has no occasion to send a code,
+a session or a D&D Beyond cookie that way.
 
 ### Separate machines
 
@@ -390,10 +405,9 @@ are then written to the log each time the server starts.
   attempts are ten minutes old.
 - Only a browser on the server, or the launcher on the server, can shut the server
   down. Other devices do not see the quit button.
-- The plain `http://<server address>:8420/` address answers too, on the same port,
-  and offers a link to the HTTPS one. Use HTTPS: browsers only allow choosing a sound
-  output on a secure page, and over plain HTTP the access code crosses your network
-  unencrypted.
+- Plain HTTP is not served to other devices. `http://<server address>:8420/` only
+  sends the browser on to the HTTPS address, and an access code sent over plain HTTP
+  is refused without being looked at.
 - **Firewalls.** The server's port (8420 by default) has to be reachable. Windows
   asks whether to allow the connection the first time; allow it for private
   networks. On macOS, if the firewall is on, allow incoming connections for `node`
@@ -465,16 +479,86 @@ The same settings can go in `config.env` instead; see [Configuration](#configura
   `config.env`. A DuckDNS token can change every name in that DuckDNS account; a
   Cloudflare token should be limited to the one zone.
 - **Port 80 proof.** Let's Encrypt fetches a file from `http://<name>/` on port 80,
-  from the internet. DM Board answers on port 80 if it may open it, and on its own
-  port as well, so forwarding the router's port 80 to port 8420 on the server is
-  enough. That forward exposes the board's plain HTTP port to the internet, protected
-  only by the access code; prefer a DNS proof, or remove the forward once the
-  certificate is issued and add it again for renewals. On Linux, ports below 1024 need
+  from the internet, and accepts it over plain HTTP on that port only. This is the one
+  use DM Board has for port 80: it opens the port while a certificate is being
+  requested or renewed, answers the proof there and nothing else, and closes it again.
+  No page, code or token passes over it. The board's own port answers the proof as
+  well, so forwarding the router's port 80 to port 8420 on the server is enough.
+  Everything else that arrives over that forward is only sent on to HTTPS; still,
+  prefer a DNS proof, or remove the forward once the certificate is issued and add it
+  again for renewals. On Linux, ports below 1024 need
   extra rights, and the Flatpak cannot open them at all.
 - **Other DNS providers.** Run any ACME client (certbot, acme.sh, lego) yourself and
   point `DMBOARD_TLS_CERT` and `DMBOARD_TLS_KEY` at the files it writes. DM Board
   reloads them within seconds of a renewal, without a restart.
 - One name per certificate; wildcard names are not supported.
+
+### Port 443
+
+Port 8420 is the default and needs nothing from the system. Port 443 is the standard
+HTTPS port, so with it addresses lose the `:8420`: `https://192.168.1.20/`, or
+`https://myboard.duckdns.org/` with a Let's Encrypt certificate. Choose it under
+**Settings > Start-up settings > Port**. When you save, DM Board asks the operating
+system for whatever that takes, through the system's own prompt, so the system decides
+and keeps the record. It then takes the port for a moment to prove it works, and only
+then writes the setting. Nothing is changed if you decline. The commands are fixed;
+nothing typed into the browser ends up in them.
+
+| System | What saving does | Prompt |
+| --- | --- | --- |
+| macOS | Nothing for the port: macOS has let ordinary programs use ports below 1024 since 10.14, but [only on every network interface at once](https://developer.apple.com/forums/thread/674179). DM Board therefore listens on all of them and itself closes any connection that does not come from the Mac, unless other devices are let in. If the macOS firewall is on, DM Board is added to the programs it lets through | Administrator password, only when the firewall is on |
+| Windows | Nothing for the port: Windows lets any program use it. A Windows Firewall rule named `DM Board (port 443)` is added that lets devices on private and domain networks reach DM Board's own `node.exe` on TCP 443 | User Account Control |
+| Linux | Lowers `net.ipv4.ip_unprivileged_port_start` to 443, now and in `/etc/sysctl.d/90-dm-board.conf` for later starts, and opens `443/tcp` in ufw or firewalld if one of them is running | Administrator password (polkit) |
+
+Things to know:
+
+- **Linux: the setting is not limited to DM Board.** It lets every program of every
+  user on that computer listen on ports 443 to 1023. Linux has no narrower switch that
+  works for a Flatpak: file capabilities are ignored inside the sandbox.
+- **Linux: the Flatpak has to be allowed to ask.** The sandbox has network access and
+  nothing else, so it cannot raise the password prompt. Either allow it to start
+  programs on the host, the same opt-in that lets it pick your browser, and start DM
+  Board again:
+
+  ```sh
+  flatpak override --user --talk-name=org.freedesktop.Flatpak com.dmboard.DMBoard
+  ```
+
+  or run the commands yourself and then choose 443 in Settings (DM Board finds the port
+  usable and saves it):
+
+  ```sh
+  echo 'net.ipv4.ip_unprivileged_port_start=443' | sudo tee /etc/sysctl.d/90-dm-board.conf
+  sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
+  sudo ufw allow 443/tcp comment 'DM Board'      # only if ufw is on
+  ```
+
+- **AppArmor needs no change.** With the limit lowered, taking port 443 asks for no
+  capability, and AppArmor's network rules go by kind of socket, not by port, so a
+  profile that lets DM Board listen on 8420 lets it listen on 443. DM Board checks
+  rather than assumes: if the port is still refused and the process is held to an
+  enforced profile, the message names that profile and the rules it needs
+  (`network inet stream,` and no denial of `capability net_bind_service,`).
+- **Windows has no ACL to set.** URL reservations (`netsh http add urlacl`) belong to
+  the system's HTTP service, which DM Board does not use. If the network is marked
+  Public in Windows, the rule does not apply: mark it Private. If no prompt appears,
+  look for a flashing shield in the taskbar.
+- **macOS: a port scan from the network sees port 443 open** even while other devices
+  are kept out, because the connection is accepted and then closed without an answer.
+- **Only 443.** Other ports below 1024 are not accepted. If 443 is taken by another
+  program, the next nine are tried as usual.
+
+To undo it, choose another port, and then:
+
+```sh
+# Linux
+sudo rm /etc/sysctl.d/90-dm-board.conf && sudo sysctl -w net.ipv4.ip_unprivileged_port_start=1024
+sudo ufw delete allow 443/tcp
+# Windows, in an administrator PowerShell
+Remove-NetFirewallRule -DisplayName "DM Board (port 443)"
+# macOS, only if the firewall step ran: remove "node" under
+# System Settings > Network > Firewall > Options
+```
 
 ### A machine that is only a client
 
@@ -519,6 +603,7 @@ The start-up output names the address and the access code:
 
 ```
 serving on 0.0.0.0:8420
+this machine: https://127.0.0.1:8420/
 other devices: https://192.168.1.20:8420/
 access code for other devices: K7QM-4XPD
 ```
@@ -607,7 +692,7 @@ back up or move your setup, copy that folder while DM Board is not running.
 
 The start-up settings are on the **Settings** screen under **Start-up settings**:
 drop-down menus for the browser and for who needs the access code, check boxes for
-network access and HTTPS, and text fields for the port, the certificate paths and a
+network access and HTTPS, and a menu for the port (8420, 443 or one typed by hand), text fields for the certificate paths and a
 custom browser. Each field has **Use the default**.
 
 - Changes are saved to `config.env` in the data folder and take effect the next time
@@ -626,6 +711,7 @@ and comments and lines the panel does not know are kept when it saves.
 
 ```sh
 DMBOARD_PORT=8420       # first port to try; the next nine are tried if it is busy
+                        # 443 is the only port below 1024 that is accepted, see "Port 443"
 DMBOARD_HOST=127.0.0.1  # 0.0.0.0 makes this machine a server for other devices
 DMBOARD_BROWSER=auto    # auto | firefox | chrome | default | none
                         # or a bundle id (macOS) / full path to a browser (Windows, Linux)
@@ -634,8 +720,10 @@ DMBOARD_SERVER=         # https://address:8420 of a DM Board on another machine:
 DMBOARD_ACCESS=code     # code:   other devices need the access code (default)
                         # strict: every browser needs it, this machine included
                         # open:   nobody needs it. Only for a network you fully control
-DMBOARD_TLS=auto        # auto: HTTPS for other devices with a self-made certificate
-                        # off:  plain HTTP only, for use behind a reverse proxy
+DMBOARD_TLS=auto        # auto: HTTPS, on this computer and for other devices, with a
+                        #       self-made certificate; plain HTTP is sent on to HTTPS
+                        # off:  plain HTTP only, for use behind a reverse proxy that
+                        #       adds HTTPS itself
 DMBOARD_TLS_CERT=       # path to your own certificate (PEM), with DMBOARD_TLS_KEY
 DMBOARD_TLS_KEY=        # path to its private key (PEM)
 
@@ -656,7 +744,9 @@ Port 8420 is used because 5000 and 7000 are taken by AirPlay Receiver on macOS.
 `DMBOARD_HOST` in `config.env` and the switch under **Settings > Other devices** do
 the same thing. When the file sets it, the switch is locked and says so.
 
-The self-made certificate is kept in `tls/` inside the data folder. It names the
+The self-made certificates are kept in `tls/` inside the data folder. The one for
+this computer's own browser names `localhost` and `127.0.0.1` and is only replaced
+shortly before it runs out. The one for other devices names the
 machine's host name and its network addresses, and it is replaced automatically when
 those change, which means other devices see the warning again after the server gets
 a new address. Give the server a fixed address in your router to avoid that.
@@ -681,7 +771,14 @@ a new address. Give the server a fixed address in your router to avoid that.
   receives the whole image of the map on the table and draws the fog over it, so
   someone who digs through the browser's developer tools could see under the fog.
   Maps that are not on the table are not sent to players at all.
-- **HTTPS for other devices uses a self-made certificate.** It encrypts the
+- **Everything a browser sends goes over HTTPS**, on the server's own computer too.
+  Plain HTTP answers three things: a redirect to HTTPS, the launcher's "are you
+  running" and "stop" requests on `127.0.0.1`, and the Let's Encrypt proof when that
+  is set up. Before version 1.3.2 the dashboard on the server's own computer used plain
+  HTTP, which stayed inside that computer, but the server also answered plain HTTP on
+  its network address, so a device that opened `http://` instead of `https://` sent
+  its access code unencrypted. That is closed.
+- **HTTPS uses a self-made certificate.** It encrypts the
   connection but cannot prove to a browser that the server is really yours, which is
   why browsers warn. On a home network that is an acceptable trade. For a
   certificate browsers trust, see
@@ -719,7 +816,7 @@ npm ci            # install dependencies exactly as locked
 npm run dev       # development server with hot reload on http://127.0.0.1:5000
 npm run check     # TypeScript type check
 npm run build     # production build into dist/
-npm start         # run the production build on http://127.0.0.1:5000
+npm start         # run the production build on https://127.0.0.1:5000
 
 node script/desktop/server-check.mjs   # after a build: checks both layouts end to end
 ```
@@ -731,7 +828,7 @@ Environment variables read by the server:
 | `PORT` | `5000` | Port to listen on |
 | `HOST` | `127.0.0.1` | Address to bind. `0.0.0.0` lets other devices connect |
 | `DMBOARD_ACCESS` | `code` when built, `open` under `npm run dev` | Who needs the access code: `open`, `code` or `strict` |
-| `DMBOARD_TLS` | `auto` when built, `off` under `npm run dev` | `off` disables HTTPS for other devices |
+| `DMBOARD_TLS` | `auto` when built, `off` under `npm run dev` | `off` disables HTTPS and the redirect to it |
 | `DMBOARD_TLS_CERT`, `DMBOARD_TLS_KEY` | | Your own certificate and key (PEM files), reloaded when they change |
 | `DMBOARD_ACME_*` | | Let's Encrypt settings, as listed under [Configuration](#configuration) |
 | `DMBOARD_PACKAGED` | | `1` when started by a desktop launcher |
@@ -761,6 +858,7 @@ server/                Express server
                        data folder, signals, file locks, network addresses, quit token
   network.ts           same-machine and separate-machine modes: binding, HTTP and
                        HTTPS on one port, certificate, access code, sessions
+  lowport.ts           port 443: the system's own prompt, firewall rules
   theme.ts             appearance: stores the theme and serves it as CSS
   config.ts            start-up settings: reads, checks and rewrites config.env
   routes.ts            REST API (assets, events, party, scenes, storage)
@@ -855,6 +953,18 @@ on the repository's [Actions](../../actions) page.
 **Server checks, on every one of those machines and with the Node.js that ships in
 the package** (`script/desktop/server-check.mjs`)
 
+- HTTPS on the same machine: `https://127.0.0.1` answers with a certificate that names
+  only `127.0.0.1` and `localhost`, a browser asking for the page over plain HTTP is
+  sent to HTTPS, and that certificate stays the same when network access is switched
+  on. From the network address, plain HTTP gives a redirect and nothing else, and a
+  code sent that way is refused. With `DMBOARD_TLS=off` there is no redirect.
+- Port 443: choosing it in the start-up settings asks the system for what that takes,
+  and the server then answers at `https://127.0.0.1/`. On Linux a `sudo` that needs no
+  password stands in for the password prompt, on the build machine and, through
+  `flatpak-spawn`, inside the Flatpak sandbox with AppArmor enabled; on Windows the
+  real request runs, on a machine where User Account Control is off, and the firewall
+  rule is looked up afterwards; on macOS the test also checks that the Mac's network
+  address is not answered while other devices are kept out.
 - Same machine: listens on `127.0.0.1` only, no code needed, audio uploads are stored
   and play back with seeking, and another website's name for `127.0.0.1` or another
   site's `POST` is refused.
@@ -928,7 +1038,15 @@ modes, and a damaged install.
   connecting to its own network address. The server cannot tell the difference, but
   routers, Wi-Fi isolation and firewalls on a real network are not exercised.
 - **The certificate warning.** The tests tell the HTTP client and the browser to
-  ignore certificate errors; nobody clicked through the warning page.
+  ignore certificate errors; nobody clicked through the warning page, on the server's
+  own computer or on another device.
+- **The prompts for port 443.** No polkit, User Account Control or macOS password
+  dialog was shown or answered: the tests replace or bypass them as described above.
+  The ufw and firewalld steps and the macOS firewall step did not run at all, because
+  none of those firewalls is switched on on the test machines. The Flatpak test runs
+  on Ubuntu with `kernel.apparmor_restrict_unprivileged_userns=0`, which it needs to
+  start any Flatpak there; no machine with a restrictive AppArmor profile around DM
+  Board was tried.
 - **Gatekeeper and SmartScreen prompts.** The macOS test clears the download flag
   the documented way, and the Windows test installs silently. The warning dialogs
   themselves cannot be automated.
@@ -950,6 +1068,15 @@ modes, and a damaged install.
   quit, but nothing in the panel while it runs.
 - **Start-up settings need a restart** and can only be changed on the machine that
   runs DM Board.
+- **A certificate warning on your own computer.** The dashboard is served over HTTPS
+  with a certificate DM Board makes itself, so each browser warns once (Chrome repeats
+  it now and then). DM Board does not add its certificate to the system's trusted
+  list.
+- **Devices that cannot accept a self-made certificate**, such as some TV browsers,
+  can no longer use plain HTTP instead. Use
+  [a Let's Encrypt certificate](#a-trusted-certificate-from-lets-encrypt) for those.
+- **Port 443 on Linux** changes a setting for the whole computer, and the Flatpak can
+  only ask for it after an opt-in. See [Port 443](#port-443).
 - **No automatic updates.** Install a newer package over the old one. Your data is kept.
 - **Windows on ARM and Linux on ARM** are not built.
 - **D&D Beyond** access is unofficial and can break whenever their site changes. The
@@ -976,7 +1103,15 @@ modes, and a damaged install.
 
 ## Troubleshooting
 
-**The app starts but no browser opens.** Open `http://127.0.0.1:8420/` by hand. The
+**The browser says the connection is not secure, on the computer DM Board runs on.**
+Expected the first time: see [Same machine](#same-machine).
+
+**DM Board no longer starts after port 443 was chosen.** Something else has taken the
+port, or the system setting was undone. `server.log` in the data folder says which.
+Set `DMBOARD_PORT=8420` in `config.env`, start DM Board, and choose 443 again in
+Settings if you still want it.
+
+**The app starts but no browser opens.** Open `https://127.0.0.1:8420/` by hand. The
 log says which browser the launcher tried and which port it chose.
 
 **"Ports 8420 to 8429 are all in use."** Set another `DMBOARD_PORT` in `config.env`.

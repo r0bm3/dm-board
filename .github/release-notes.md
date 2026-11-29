@@ -25,6 +25,17 @@ for the full guide.
 
 ## In this version
 
+- **HTTPS on your own computer too.** The dashboard now opens at
+  `https://127.0.0.1:8420/`, with a certificate DM Board makes itself, so the browser
+  warns once: choose Advanced and continue. Plain HTTP only sends browsers on to HTTPS.
+  Earlier versions also answered plain HTTP on the network address, where an access
+  code could cross the network unencrypted; that is closed.
+- **Port 443 as an option.** Settings > Start-up settings > Port offers 443, the
+  standard HTTPS port, so addresses need no `:8420`. Saving asks the operating system
+  for what that takes through its own prompt: on Linux the kernel setting for ports
+  below 1024 and ufw or firewalld, on Windows a firewall rule, on macOS the firewall
+  if it is on. The Flatpak needs an opt-in before it can ask; see "Port 443" in the
+  README.
 - **Player page.** Players open a link on a phone, tablet or laptop, sign in with a
   separate player code, pick their character and see the map as far as it has been
   revealed, the tokens and their own hit points. A table display shows the same map on

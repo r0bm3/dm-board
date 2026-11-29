@@ -149,7 +149,7 @@ function DesktopApp() {
 
 interface NetworkInfo {
   lan: boolean; lanFixedByConfig: boolean; canToggle: boolean; port: number; policy: "open" | "code" | "strict"; hostname: string;
-  localUrl: string; urls: string[]; plainUrls: string[]; code: string | null; joinUrls: string[]; playerCode: string | null; playerUrls: string[]; screenUrls: string[];
+  localUrl: string; urls: string[]; code: string | null; joinUrls: string[]; playerCode: string | null; playerUrls: string[]; screenUrls: string[];
   tls: { selfSigned: boolean; fingerprint: string; expires: string; names: string[] } | null; devices: number;
   client: { local: boolean; address: string; secure: boolean };
   namedCertificate: string | null;
@@ -311,7 +311,6 @@ function NetworkPanel() {
             {n.tls?.selfSigned && <li>{n.namedCertificate ? "The numeric addresses are" : "The connection is"} encrypted with a certificate made on this computer, so each browser shows a warning the first time. Choose Advanced, then accept or proceed. The certificate ends in <span className="font-mono text-foreground">{n.tls.fingerprint.slice(-17)}</span>.</li>}
             {n.tls && !n.tls.selfSigned && <li>The connection uses the certificate from DMBOARD_TLS_CERT.</li>}
             {!n.tls && <li>HTTPS is off, so other devices can play sound but cannot choose a sound output from the page.</li>}
-            {n.tls && n.plainUrls.length > 0 && <li>For a device that refuses the certificate, such as some TV browsers, {n.plainUrls[0]} also works. It is not encrypted and cannot choose a sound output.</li>}
             <li>Sound plays on the device whose browser shows the board, not on this computer.</li>
             {fw && <li>{fw}</li>}
           </ul>

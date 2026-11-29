@@ -28,7 +28,8 @@ async function run(name) {
     ? await firefox.launch({ firefoxUserPrefs: { "media.navigator.streams.fake": true, "media.navigator.permission.disabled": true } })
     : await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, args: chromeArgs } : { channel: "chrome", args: chromeArgs });
   console.log(`\n${name} ${browser.version()}`);
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  // The board sends the browser on to HTTPS, with a certificate it made itself.
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));

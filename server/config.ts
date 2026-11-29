@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Express, Request } from "express";
 import { DATA_DIR, PACKAGED } from "./platform";
+import { allowPort443 } from "./lowport";
 
 export const CONFIG_FILE = path.join(DATA_DIR, "config.env");
 
@@ -47,8 +48,14 @@ const FIELDS: Field[] = [
       : { label: "Another browser", placeholder: WIN ? "Full path, for example C:\\Program Files\\Vivaldi\\Application\\vivaldi.exe" : "Full path, for example /usr/bin/chromium" },
   },
   {
-    key: "DMBOARD_PORT", group: "Starting up", label: "Port", kind: "number", default: "8420", min: 1024, max: 65525,
-    help: "The first port to try. When it is taken by another program, the next nine are tried.",
+    key: "DMBOARD_PORT", group: "Starting up", label: "Port", kind: "choice", default: "8420",
+    options: [{ value: "8420", label: "8420" }, { value: "443", label: "443 (the standard HTTPS port)" }],
+    custom: { label: "Another port", placeholder: "1024 to 65525" },
+    check: (v) => (v === "443" || (/^\d+$/.test(v) && Number(v) >= 1024 && Number(v) <= 65525) ? null : "Must be 443 or a number from 1024 to 65525."),
+    help: "The first port to try. When it is taken by another program, the next nine are tried. With 443, addresses need no port number (https://192.168.1.20/). "
+      + (MAC ? "macOS asks for no password for the port itself, but hands it out only on every network interface at once, so DM Board listens there and closes every connection from another device itself unless other devices are let in. If the macOS firewall is on, saving asks for an administrator password to add DM Board to the programs it lets through."
+        : WIN ? "Windows lets any program use that port. Saving asks for administrator approval (User Account Control) to add a Windows Firewall rule that lets devices on private networks reach DM Board on it."
+        : "Linux keeps ports below 1024 for the administrator. Saving asks for an administrator password (polkit) to let programs that are not root listen on ports from 443 up, on this whole computer and not only for DM Board, and to open 443/tcp in ufw or firewalld if one is running. AppArmor needs no change for this."),
   },
   {
     key: "DMBOARD_SERVER", group: "Starting up", label: "Use a DM Board on another machine", kind: "text", default: "", placeholder: "https://192.168.1.20:8420",
@@ -70,8 +77,8 @@ const FIELDS: Field[] = [
     ],
   },
   {
-    key: "DMBOARD_TLS", group: "Other devices", label: "HTTPS for other devices", kind: "toggle", default: "auto", on: "auto", off: "off",
-    help: "On: other devices connect over HTTPS, with a certificate DM Board makes itself unless one is given below or set up with Let's Encrypt. Off: plain HTTP only, for use behind a reverse proxy.",
+    key: "DMBOARD_TLS", group: "Other devices", label: "HTTPS", kind: "toggle", default: "auto", on: "auto", off: "off",
+    help: "On: the board is served over HTTPS, to this computer's own browser and to other devices, with a certificate DM Board makes itself unless one is given below or set up with Let's Encrypt. A browser that asks over plain HTTP is sent on to HTTPS. Off: plain HTTP only, for use behind a reverse proxy that adds HTTPS itself.",
   },
   {
     key: "DMBOARD_TLS_CERT", group: "Other devices", label: "Your own certificate", kind: "text", default: "", placeholder: MAC ? "/Users/you/certs/board.pem" : WIN ? "C:\\certs\\board.pem" : "/home/you/certs/board.pem",
@@ -83,7 +90,7 @@ const FIELDS: Field[] = [
   },
   {
     key: "DMBOARD_ACME_HTTP_PORT", group: "Other devices", label: "Port for the Let's Encrypt HTTP proof", kind: "number", default: "80", min: 1, max: 65535,
-    help: "Only used when Let's Encrypt is set up with the HTTP proof. The rest of Let's Encrypt is set up under Other devices.",
+    help: "This port is opened only while a certificate is requested with the HTTP proof of Let's Encrypt, which Let's Encrypt only accepts over plain HTTP on port 80. It carries the proof and nothing else: no page, no codes, no tokens. The DuckDNS and Cloudflare proofs do not use it. The rest of Let's Encrypt is set up under Other devices.",
   },
 ];
 const KNOWN = new Map(FIELDS.map((f) => [f.key, f]));
@@ -176,7 +183,7 @@ export function registerConfig(app: Express, local: (req: Request) => boolean) {
     res.json(describe(req, local));
   });
 
-  app.put("/api/config", (req, res) => {
+  app.put("/api/config", async (req, res) => {
     if (!canEdit(req, local)) return res.status(403).json({ message: describe(req, local).reason });
     const input = req.body?.values;
     if (!input || typeof input !== "object") return res.status(400).json({ message: "Nothing to save." });
@@ -194,8 +201,14 @@ export function registerConfig(app: Express, local: (req: Request) => boolean) {
     if (!errors.DMBOARD_TLS_CERT && !errors.DMBOARD_TLS_KEY && !!after("DMBOARD_TLS_CERT") !== !!after("DMBOARD_TLS_KEY")) {
       errors[after("DMBOARD_TLS_CERT") ? "DMBOARD_TLS_KEY" : "DMBOARD_TLS_CERT"] = "A certificate and its private key go together: fill in both or neither.";
     }
+    // Port 443, newly chosen: the system is asked for what that takes before the choice is written down.
+    let note: string | undefined;
+    if (!Object.keys(errors).length && values.get("DMBOARD_PORT") === "443" && file.get("DMBOARD_PORT") !== "443" && process.env.PORT !== "443") {
+      const asked = await allowPort443();
+      if (asked.error) errors.DMBOARD_PORT = asked.error; else note = asked.note;
+    }
     if (Object.keys(errors).length) return res.status(400).json({ message: "Some settings need another look.", errors });
     try { write(values); } catch (e: any) { return res.status(500).json({ message: `Could not write ${CONFIG_FILE}: ${e?.message ?? e}` }); }
-    res.json(describe(req, local));
+    res.json({ ...describe(req, local), note });
   });
 }

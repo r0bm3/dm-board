@@ -42,8 +42,9 @@ and who gets in:
 
 - **Same machine** (default): bound to `127.0.0.1`, no access code.
 - **Separate machines**: switched on under Settings > Other devices or with
-  `DMBOARD_HOST=0.0.0.0`. The same port then answers HTTP and HTTPS, other devices
-  enter an access code once, and the server's own browser stays exempt.
+  `DMBOARD_HOST=0.0.0.0`. The port serves HTTPS, and plain HTTP on it only sends
+  browsers on to HTTPS; other devices enter an access code once, and the server's own
+  browser stays exempt. Port 443 can be chosen in the settings (`server/lowport.ts`).
 - **Client only**: `DMBOARD_SERVER=<address>` makes the launcher open a browser at a
   board on another machine without starting a server.
 

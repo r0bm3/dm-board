@@ -99,8 +99,9 @@ export function ConfigPanel({ canQuit }: { canQuit: boolean }) {
   const save = useMutation({
     mutationFn: () => apiRequest("PUT", "/api/config", { values: Object.fromEntries(changed.map((f) => [f.key, draft[f.key].trim() || f.default])) }),
     onSuccess: async (r) => {
-      queryClient.setQueryData(["/api/config"], await r.json());
-      toast({ title: "Settings saved", description: "They take effect the next time DM Board starts." });
+      const saved = await r.json();
+      queryClient.setQueryData(["/api/config"], saved);
+      toast({ title: "Settings saved", description: saved.note ?? "They take effect the next time DM Board starts." });
     },
     onError: (e) => {
       let body: { message?: string; errors?: Record<string, string> } = {};

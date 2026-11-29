@@ -5,9 +5,11 @@
 //   separate machines the server also listens on the network; other devices connect over
 //                     HTTPS and have to enter an access code once
 //
-// One port carries both plain HTTP and HTTPS: the first byte of a connection tells them
-// apart. That keeps http://127.0.0.1:<port> working (and trusted by browsers) on the
-// server's own machine while other devices use https://<address>:<port>.
+// The board is served over HTTPS, on the server's own machine as well. One port carries
+// both plain HTTP and HTTPS (the first byte of a connection tells them apart), but plain
+// HTTP only does two things: it sends browsers on to HTTPS, and it answers the launcher
+// and scripts on 127.0.0.1. Another device gets nothing over plain HTTP but a redirect.
+// DMBOARD_TLS=off turns all of this off for use behind a reverse proxy.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -20,6 +22,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 import selfsigned from "selfsigned";
 import { storage } from "./storage";
 import { acmeCertificate, acmeStatus, check as checkCertificate, clearAcmeConfig, saveAcmeConfig, startAcme } from "./acme";
+import { lowPortHost } from "./lowport";
 import { DATA_DIR, PRODUCTION, isLoopbackAddress, isLoopbackHostName, reachableAddresses } from "./platform";
 
 // ---------------------------------------------------------------- settings
@@ -161,6 +164,26 @@ const PUBLIC_API = new Set(["/api/health", "/api/quit", "/api/access", "/api/acc
 const PLAYER_API = /^\/api\/(table(\/(fog|stream|claim|ping|tokens\/[\w-]+))?|img|theme|assets\/\d+\/file)$/;
 
 export function installAccessControl(app: Express) {
+  // Plain HTTP: other devices are sent to HTTPS whatever they ask for, and so is a browser
+  // opening the board on this machine. What stays is the API on 127.0.0.1, which the
+  // launcher uses to find and stop the server; the page is never served there, so a
+  // browser never has a reason to send a code or a token unencrypted.
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (isTls(req)) return next();
+    const local = isLoopbackAddress(req.socket.localAddress);
+    if (!(local ? state.tlsLocal : state.tls)) return next();
+    const read = req.method === "GET" || req.method === "HEAD";
+    const page = read && !req.path.startsWith("/api/") && /text\/html/i.test(String(req.headers.accept ?? ""));
+    if (isLoopbackAddress(req.socket.remoteAddress) && !page) return next();
+    // Let's Encrypt fetches its HTTP proof over plain HTTP and does not follow a redirect to this port.
+    if (req.path.startsWith("/.well-known/acme-challenge/")) return next();
+    const host = String(req.headers.host ?? "");
+    if (!/^[A-Za-z0-9.\-:\[\]]{1,255}$/.test(host)) return res.status(400).json({ message: "Bad Host header" });
+    // Not stored by the browser, so turning HTTPS off later is not answered from its cache.
+    if (read) return res.set("Cache-Control", "no-store").redirect(308, `https://${host}${req.originalUrl}`);
+    res.status(403).json({ message: "This address only answers over HTTPS. Use https:// instead of http://.", code: "HTTPS_REQUIRED" });
+  });
+
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (POLICY === "open") return next();
 
@@ -185,7 +208,7 @@ export function installAccessControl(app: Express) {
 
   app.get("/api/access", (req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    res.json({ required: POLICY !== "open", authorized: isAuthorized(req), role: roleOf(req), local: isLocalClient(req), secure: isTls(req) || isLocalClient(req), https: state.tls !== null });
+    res.json({ required: POLICY !== "open", authorized: isAuthorized(req), role: roleOf(req), local: isLocalClient(req), secure: isTls(req) || isLocalClient(req), https: state.tls !== null || state.tlsLocal !== null });
   });
 
   app.post("/api/access/login", (req, res) => {
@@ -281,7 +304,7 @@ function covers(cert: crypto.X509Certificate, want: { dns: string[]; ips: string
   return want.ips.every((ip) => have.has(`IP:${ip}`)) && want.dns.every((d) => have.has(`DNS:${d}`));
 }
 
-function generateCert(want: { dns: string[]; ips: string[] }) {
+function generateCert(want: { dns: string[]; ips: string[] }, prefix = "") {
   const pems = selfsigned.generate([{ name: "commonName", value: "DM Board" }], {
     keySize: 2048,
     days: 825,
@@ -294,9 +317,32 @@ function generateCert(want: { dns: string[]; ips: string[] }) {
     ],
   });
   fs.mkdirSync(TLS_DIR, { recursive: true });
-  fs.writeFileSync(path.join(TLS_DIR, "key.pem"), pems.private, { mode: 0o600 });
-  fs.writeFileSync(path.join(TLS_DIR, "cert.pem"), pems.cert);
+  fs.writeFileSync(path.join(TLS_DIR, `${prefix}key.pem`), pems.private, { mode: 0o600 });
+  fs.writeFileSync(path.join(TLS_DIR, `${prefix}cert.pem`), pems.cert);
   return { key: pems.private, cert: pems.cert };
+}
+
+// The browser on the server's own machine gets a certificate of its own, for localhost
+// and 127.0.0.1 only. The one for other devices is remade whenever the machine's network
+// addresses change; this one is not, so the exception a browser stores for it keeps.
+const LOCAL_NAMES = { dns: ["localhost"], ips: ["127.0.0.1", "::1"] };
+function loadLocalTls(app: Express): https.Server | null {
+  if (TLS_MODE === "off") return null;
+  const certFile = path.join(TLS_DIR, "local-cert.pem"), keyFile = path.join(TLS_DIR, "local-key.pem");
+  let key: string, cert: string;
+  try {
+    cert = fs.readFileSync(certFile, "utf8");
+    key = fs.readFileSync(keyFile, "utf8");
+    const x = new crypto.X509Certificate(cert);
+    if (!covers(x, LOCAL_NAMES) || new Date(x.validTo).getTime() < Date.now() + 30 * 86400e3) throw new Error("stale");
+  } catch {
+    ({ key, cert } = generateCert(LOCAL_NAMES, "local-"));
+    console.log("made a new HTTPS certificate for this machine's own browser (localhost, 127.0.0.1)");
+  }
+  return https.createServer({
+    key, cert,
+    SNICallback: (name, cb) => cb(null, named && name.toLowerCase() === named.domain ? named.context : undefined),
+  }, app);
 }
 
 // Connections that ask for the Let's Encrypt name get that certificate; everything else,
@@ -365,8 +411,8 @@ function loadTls(app: Express): Tls | null {
 
 // ---------------------------------------------------------------- listening
 
-const state: { lan: boolean; host: string; listener: net.Server | null; tls: Tls | null; app: Express | null; http: http.Server | null } =
-  { lan: false, host: "127.0.0.1", listener: null, tls: null, app: null, http: null };
+const state: { lan: boolean; host: string; listener: net.Server | null; tls: Tls | null; tlsLocal: https.Server | null; app: Express | null; http: http.Server | null; wide: boolean } =
+  { wide: false, lan: false, host: "127.0.0.1", listener: null, tls: null, tlsLocal: null, app: null, http: null };
 
 function wantLan() {
   if (ENV_LAN) return true;
@@ -376,6 +422,8 @@ function wantLan() {
 /** Hands each new connection to the HTTPS or the HTTP server depending on its first byte. */
 function createListener() {
   return net.createServer((socket) => {
+    // A port below 1024 on macOS is held on every interface (see lowport.ts): what would not have reached 127.0.0.1 is closed here.
+    if (state.wide && !state.lan && !(isLoopbackAddress(socket.localAddress) && isLoopbackAddress(socket.remoteAddress))) { socket.destroy(); return; }
     socket.setTimeout(30000, () => socket.destroy());
     const onError = () => socket.destroy();
     socket.once("error", onError);
@@ -384,7 +432,8 @@ function createListener() {
       socket.setTimeout(0);
       socket.removeListener("error", onError);
       const encrypted = first[0] === 0x16; // TLS handshake record
-      const target: net.Server | null = encrypted ? state.tls?.server ?? null : state.http;
+      const secure = isLoopbackAddress(socket.localAddress) && state.tlsLocal ? state.tlsLocal : state.tls?.server ?? null;
+      const target: net.Server | null = encrypted ? secure : state.http;
       if (!target) { socket.destroy(); return; }
       socket.unshift(first);
       target.emit("connection", socket);
@@ -397,7 +446,8 @@ function listen(host: string): Promise<net.Server> {
   return new Promise((resolve, reject) => {
     const l = createListener();
     l.once("error", reject);
-    l.listen({ port: PORT, host }, () => { l.removeListener("error", reject); resolve(l); });
+    state.wide = PORT < 1024 && lowPortHost(host) !== host;
+    l.listen({ port: PORT, host: PORT < 1024 ? lowPortHost(host) : host }, () => { l.removeListener("error", reject); resolve(l); });
   });
 }
 
@@ -435,6 +485,7 @@ async function setLan(lan: boolean) {
 
 function announce() {
   console.log(`serving on ${state.host}:${PORT}`);
+  if (state.tlsLocal) console.log(`this machine: https://127.0.0.1:${PORT}/`);
   if (!state.lan) return;
   const scheme = state.tls ? "https" : "http";
   if (state.tls && named) console.log(`other devices: https://${named.domain}:${PORT}/ (trusted certificate)`);
@@ -445,10 +496,13 @@ function announce() {
 
 export async function startListening(httpServer: http.Server, app: Express) {
   state.http = httpServer; state.app = app;
+  try { state.tlsLocal = loadLocalTls(app); }
+  catch (e: any) { console.error(`HTTPS on this machine is off: ${e?.message ?? e}`); state.tlsLocal = null; }
   try {
     await bind(wantLan());
   } catch (err: any) {
     console.error(`listen failed on port ${PORT}: ${err?.code ?? err?.message ?? err}`);
+    if (err?.code === "EACCES" && PORT < 1024) console.error(`this system does not let DM Board use port ${PORT}. Choose the port again in Settings > Start-up settings, or set DMBOARD_PORT=8420 in config.env. See "Port 443" in the README.`);
     process.exit(err?.code === "EADDRINUSE" ? 98 : 1);
   }
   announce();
@@ -473,9 +527,8 @@ function networkInfo(req: Request) {
     port: PORT,
     policy: POLICY,
     hostname: os.hostname(),
-    localUrl: `http://127.0.0.1:${PORT}/`,
+    localUrl: `${state.tlsLocal ? "https" : "http"}://127.0.0.1:${PORT}/`,
     urls: base.map((b) => `${b}/`),
-    plainUrls: state.lan && state.tls ? addrs.map((a) => `http://${a}:${PORT}/`) : [],
     code,
     joinUrls: base.map((b) => (code ? `${b}/join${q}` : `${b}/`)),
     playerCode: code ? playerCode() : null,

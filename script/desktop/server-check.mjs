@@ -1,6 +1,6 @@
 // Starts the DM Board server by itself and checks the things that differ between
 // operating systems and between the two layouts it supports:
-//   same machine       browser and server together, plain HTTP on 127.0.0.1
+//   same machine       browser and server together, HTTPS on 127.0.0.1
 //   separate machines  browser elsewhere, HTTPS on the network address plus an access code
 //
 //   node script/desktop/server-check.mjs [--node <node>] [--entry <dist/index.cjs>] [--binding <better_sqlite3.node>]
@@ -8,11 +8,12 @@
 // With no arguments it uses the Node running this script and ./dist/index.cjs.
 // "Another machine" is stood in for by this machine's own network address: requests sent
 // there arrive from a non-loopback address, which is what the server keys on.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 
@@ -85,7 +86,7 @@ async function start(env = {}) {
   child.once("exit", (code, signal) => { child.exitInfo = { code, signal }; });
   for (let i = 0; i < 100; i++) {
     if (child.exitInfo) break;
-    if ((await request(`${local}/api/health`)).status === 200) return true;
+    if ((await request(`http://127.0.0.1:${env.PORT ?? PORT}/api/health`)).status === 200) return true;
     await sleep(150);
   }
   console.log(output);
@@ -135,6 +136,17 @@ async function main() {
   check("byte ranges work (seeking and looping)", part.status === 206 && part.buf.equals(clip.subarray(100, 200)), `HTTP ${part.status}`);
   const shell = await request(`${local}/`);
   check("dashboard page is served", shell.status === 200 && /<div id="root"/.test(shell.buf.toString()));
+
+  // HTTPS on this machine: the browser is sent there, the launcher keeps plain HTTP on 127.0.0.1.
+  const localHttps = `https://127.0.0.1:${PORT}`;
+  const hl = await request(`${localHttps}/api/health`);
+  const localSan = hl.cert?.subjectaltname ?? "";
+  const localPrint = hl.cert?.fingerprint256;
+  check("HTTPS answers on 127.0.0.1 with a certificate for this machine only", hl.status === 200 && hl.json?.app === "dm-board" && localSan.includes("IP Address:127.0.0.1") && localSan.includes("DNS:localhost") && (!LAN || !localSan.includes(LAN)), hl.error ?? localSan);
+  const nav = await request(`${local}/?x=1`, { headers: { Accept: "text/html,application/xhtml+xml,*/*;q=0.8" } });
+  check("a browser opening the board over plain HTTP is sent to HTTPS", nav.status === 308 && nav.headers.location === `${localHttps}/?x=1`, `HTTP ${nav.status} ${nav.headers.location ?? ""}`);
+  check("the page is served over HTTPS", /<div id="root"/.test((await request(`${localHttps}/`, { headers: { Accept: "text/html" } })).buf.toString()));
+  check("the local browser is told its address is HTTPS", (await request(`${localHttps}/api/network`)).json?.localUrl === `${localHttps}/`);
 
   // Appearance: one theme, kept in the database and served as CSS for the first paint.
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
@@ -202,7 +214,10 @@ async function main() {
     check("HTTPS answers on the network address", hs.status === 200 && hs.json?.app === "dm-board", hs.error ?? `HTTP ${hs.status}`);
     const san = hs.cert?.subjectaltname ?? "";
     check("certificate names the network address", san.includes(`IP Address:${LAN}`), san);
-    check("plain HTTP answers on the same port", (await request(`${lanHttp}/api/health`)).status === 200);
+    const plainLan = await request(`${lanHttp}/api/health`);
+    check("plain HTTP from another device is only sent to HTTPS", plainLan.status === 308 && plainLan.headers.location === `${lanHttps}/api/health`, `HTTP ${plainLan.status}`);
+    check("a code sent over plain HTTP is not looked at", (await request(`${lanHttp}/api/access/login`, { method: "POST", body: { code: "AAAA-AAAA" } })).json?.code === "HTTPS_REQUIRED");
+    check("the certificate for this machine's own browser is a different one and has not changed", (await request(`${localHttps}/api/health`)).cert?.fingerprint256 === localPrint && hs.cert?.fingerprint256 !== localPrint);
     check("a remote browser is not told where the files are", hs.json?.dataDir === null && hs.json?.os === undefined);
     const acc = await request(`${lanHttps}/api/access`);
     check("a remote browser is asked for the code", acc.json?.required === true && acc.json?.authorized === false && acc.json?.local === false);
@@ -343,11 +358,47 @@ async function main() {
   check("starts with DMBOARD_TLS=off", await start({ HOST: "0.0.0.0", DMBOARD_TLS: "off" }));
   const plain = await request(`${local}/api/network`);
   check("TLS off: addresses are plain HTTP", plain.json?.tls === null && (plain.json?.urls ?? []).every((u) => u.startsWith("http://")));
+  check("TLS off: a browser is not sent to HTTPS", (await request(`${local}/`, { headers: { Accept: "text/html" } })).status === 200 && plain.json?.localUrl === `${local}/`);
   if (LAN) check("TLS off: HTTPS is not answered", (await request(`${lanHttps}/api/health`)).status === 0);
   child.kill(); await waitExit(child);
+  await port443();
 }
 
-try { await main(); }
+// Port 443: the system is asked for what that takes, and the server is then started there.
+// The prompt itself cannot be answered here, so on Linux and macOS a sudo that asks for
+// nothing stands in for it; on Windows the real request is made (it needs User Account
+// Control to be off, as it is on the test machines).
+async function port443() {
+  const LINUX = process.platform === "linux", FLATPAK = fs.existsSync("/.flatpak-info");
+  const host = (cmd, args) => spawnSync(FLATPAK ? "flatpak-spawn" : cmd, FLATPAK ? ["--host", cmd, ...args] : args, { encoding: "utf8", timeout: 20000 });
+  const sudo = !WIN && host("sudo", ["-n", "true"]).status === 0;
+  const lowest = () => (LINUX ? Number(fs.readFileSync("/proc/sys/net/ipv4/ip_unprivileged_port_start", "utf8")) : 0);
+  const before = lowest();
+  const taken = await new Promise((r) => { const c = net.connect({ host: "127.0.0.1", port: 443 }); c.once("connect", () => { c.destroy(); r(true); }); c.once("error", () => r(false)); });
+  if (taken) return console.log("  skip  port 443 is in use on this machine");
+  if (LINUX && before > 443 && !sudo) return console.log("  skip  port 443: nobody here to answer the system's prompt");
+  const cfgFile = path.join(DATA, "config.env");
+  check("starts for the port 443 checks", await start(sudo ? { DMBOARD_ELEVATE: "sudo" } : {}));
+  const chosen = await request(`${local}/api/config`, { method: "PUT", body: { values: { DMBOARD_PORT: "443" } } });
+  const written = fs.existsSync(cfgFile) && /^DMBOARD_PORT=443$/m.test(fs.readFileSync(cfgFile, "utf8"));
+  check("port 443: choosing it in the settings asks the system and is saved", chosen.status === 200 && written && typeof chosen.json?.note === "string", `HTTP ${chosen.status}: ${chosen.json?.errors?.DMBOARD_PORT ?? chosen.json?.note ?? ""}`);
+  if (LINUX && sudo) check("port 443: Linux now lets a program that is not root have it, and says so in /etc/sysctl.d", lowest() <= 443 && (before <= 443 || host("grep", ["-q", "ip_unprivileged_port_start=443", "/etc/sysctl.d/90-dm-board.conf"]).status === 0), `${before} -> ${lowest()}`);
+  if (WIN) check("port 443: the Windows Firewall rule is there", /443/.test(spawnSync("netsh", ["advfirewall", "firewall", "show", "rule", "name=DM Board (port 443)"], { encoding: "utf8" }).stdout ?? ""));
+  check("port 443: other ports below 1024 cannot be chosen", (await request(`${local}/api/config`, { method: "PUT", body: { values: { DMBOARD_PORT: "80" } } })).status === 400);
+  child.kill(); await waitExit(child);
+  fs.rmSync(cfgFile, { force: true });
+
+  check("port 443: the server starts on it", await start({ PORT: "443" }));
+  const there = await request("https://127.0.0.1/api/health");
+  check("port 443: HTTPS answers with no port in the address", there.status === 200 && there.json?.app === "dm-board", there.error);
+  check("port 443: a browser asking over plain HTTP is sent on to HTTPS", (await request("http://127.0.0.1:443/", { headers: { Accept: "text/html" } })).headers.location === "https://127.0.0.1:443/");
+  if (process.platform === "darwin" && LAN) check("port 443 on macOS: this Mac's network address is not answered while other devices are kept out", (await request(`https://${LAN}/api/health`)).status === 0 && (await request(`http://${LAN}:443/api/health`)).status === 0);
+  child.kill(); await waitExit(child);
+  if (WIN) spawnSync("netsh", ["advfirewall", "firewall", "delete", "rule", "name=DM Board (port 443)"]);
+  if (LINUX && sudo && before > 443) host("sudo", ["-n", "sh", "-c", `rm -f /etc/sysctl.d/90-dm-board.conf; echo ${before} > /proc/sys/net/ipv4/ip_unprivileged_port_start`]);
+}
+
+try { await (process.argv.includes("--port-443") ? port443() : main()); }
 catch (e) { failed++; console.log(`  FAIL  ${e.stack || e}`); console.log(output); }
 finally {
   try { if (child && !child.exitInfo) child.kill(); } catch { /* gone */ }
