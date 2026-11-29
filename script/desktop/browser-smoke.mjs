@@ -13,6 +13,10 @@
 import { chromium, firefox } from "playwright-core";
 
 const base = (process.argv[2] || "http://127.0.0.1:8420").replace(/\/$/, "");
+// The board sends a browser on to HTTPS. The pages are opened there directly, so that moving
+// between screens stays within one page; requests from this script keep using the address given.
+const site = await fetch(`${base}/`, { redirect: "manual", headers: { Accept: "text/html" } })
+  .then((r) => (r.status === 308 ? new URL(r.headers.get("location")).origin : base), () => base);
 const wanted = (process.argv[3] || "firefox,chrome").split(",");
 const routes = ["/", "/sounds", "/dice", "/timers", "/maps", "/party", "/compendium", "/settings"];
 let failed = 0;
@@ -34,19 +38,19 @@ async function run(name) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(`console: ${m.text()}`); });
-  page.on("response", (r) => { if (r.status() >= 400) errors.push(`HTTP ${r.status()} ${r.url().replace(base, "")}`); });
+  page.on("response", (r) => { if (r.status() >= 400) errors.push(`HTTP ${r.status()} ${r.url().replace(site, "")}`); });
   const audio = [];
   page.on("response", (r) => { if (/audio|ogg|mpeg/.test(r.headers()["content-type"] || "")) audio.push(r.status()); });
 
   for (const r of routes) {
-    await page.goto(`${base}/#${r}`);
+    await page.goto(`${site}/#${r}`);
     await page.waitForTimeout(700);
     const text = (await page.locator("#root").innerText()).trim();
     check(`screen ${r} renders`, text.length > 40, `${text.length} characters`);
   }
 
   // Soundboard: start the current scene, then silence everything.
-  await page.goto(`${base}/#/sounds`);
+  await page.goto(`${site}/#/sounds`);
   await page.click(tid("button-start-scene"));
   await page.waitForTimeout(2500);
   const playing = await page.getByText("● playing").count();
@@ -71,7 +75,7 @@ async function run(name) {
   } else {
     const btn = page.locator(tid("button-list-outputs"));
     check("Chrome offers the output list button", !api.select && (await btn.isVisible()));
-    await context.grantPermissions(["microphone"], { origin: base });   // stands in for clicking Allow
+    await context.grantPermissions(["microphone"], { origin: site });   // stands in for clicking Allow
     await btn.click();
     await page.waitForTimeout(1200);
     const outs = await page.evaluate(async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audiooutput" && d.label).length);
@@ -80,7 +84,7 @@ async function run(name) {
   await page.keyboard.press("Escape");
 
   // Dice.
-  await page.goto(`${base}/#/dice`);
+  await page.goto(`${site}/#/dice`);
   await page.fill(tid("input-formula"), "2d6+1d20+3");
   await page.click(tid("button-roll"));
   await page.waitForTimeout(500);
