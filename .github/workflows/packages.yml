@@ -192,7 +192,9 @@ jobs:
       - name: Build with macOS's own tools and a private copy of Node.js
         run: DMBOARD_PRIVATE_NODE=1 script/macos/build-on-mac.sh
       - name: Install from that disk image and run
-        run: ARCH=arm64 VERSION="$(sed -n 's/.*"version": "\(.*\)".*/\1/p' package.json | head -1)" bash script/ci/test-macos.sh release/*.dmg
+        run: |
+          export ARCH=arm64 VERSION="$(node -p "require('./package.json').version")"
+          bash script/ci/test-macos.sh release/*.dmg
       - uses: actions/upload-artifact@v7
         if: always()
         with:
