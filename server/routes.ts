@@ -184,6 +184,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         linkedAt: new Date().toISOString(), lastError: null,
       } satisfies DdbLink);
       res.json(ddbStatus());
+      runSync(); // pull in the account's content
     } catch (e: any) { fail(res, e, 401); }
   });
 
@@ -216,6 +217,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     if (!l) return res.status(401).json({ message: "Link your D&D Beyond account first." });
     storage.setSetting("ddb_link", { ...l, campaignId: p.data.id, campaignName: p.data.name });
     comp.clearCompendiumCache();
+    runSync(); // the campaign's shared content
     try { res.json({ status: ddbStatus(), results: await syncCampaign(p.data.id), party: storage.listParty() }); }
     catch (e: any) { fail(res, e, 502); }
   });
@@ -232,8 +234,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   if (sync.state === "syncing") sync = { ...sync, state: "error", error: "Sync was interrupted. Run it again." };
   const setSync = (p: Partial<CompendiumSyncStatus>) => { sync = { ...sync, ...p }; if (p.state && p.state !== "syncing") storage.setSetting("compendium_sync", sync); };
 
+  let syncAgain = false, autoSynced = false;
   async function runSync() {
-    if (sync.state === "syncing") return;
+    if (sync.state === "syncing") { syncAgain = true; return; }
     let token: string | undefined;
     try { token = await ddbToken(); } catch {}
     const campaignId = storage.getSetting<DdbLink>("ddb_link")?.campaignId ?? null;
@@ -254,7 +257,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     } catch (e: any) {
       setSync({ state: "error", error: e.message, counts: compendiumDb.counts() });
     }
+    if (syncAgain) { syncAgain = false; runSync(); }
   }
+
+  const ensureSynced = (c = compendiumDb.counts()) => { if (!autoSynced && !(c.monster + c.item + c.spell)) { autoSynced = true; runSync(); } };
 
   app.get("/api/compendium/status", (_req, res) => res.json({ ...sync, counts: compendiumDb.counts() }));
   app.post("/api/compendium/sync", (_req, res) => { runSync(); res.json({ ...sync, counts: compendiumDb.counts() }); });
@@ -262,6 +268,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.get("/api/compendium/suggest", (req, res) => {
     const q = String(req.query.q ?? "").trim();
     const t = Date.now();
+    if (q.length >= 2) ensureSynced();
     res.json({ results: q.length >= 2 ? compendiumLite.suggest(q, 12) : [], ms: Date.now() - t, synced: compendiumDb.counts() });
   });
   app.get("/api/compendium/entry/:kind/:id", (req, res) => {
@@ -276,6 +283,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const started = Date.now();
     if (q.length < 2) return res.json({ monsters: [], items: [], spells: [], errors: [], mode: "none", ms: 0 });
     const counts = compendiumDb.counts();
+    // Nothing stored yet: answer this search live and build the local compendium in the background.
+    ensureSynced(counts);
     const want = (k: string) => type === "all" || type === k;
     const errors: string[] = [];
     const local = (k: "monster" | "item" | "spell") => (want(k) && counts[k] > 0 ? compendiumDb.search(q, [k], 25, fullText) : null);

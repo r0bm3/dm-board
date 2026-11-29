@@ -115,6 +115,9 @@ DM Board is free software under the GNU General Public License, version 3 or lat
 - Search monsters, magic items, equipment and spells from D&D Beyond, including the
   books your account owns and content shared through your campaign.
 - A local copy in SQLite makes search and autocomplete answer in a few milliseconds.
+  The copy is built automatically the first time you search, and again when you link
+  your account or pick a campaign; until it is ready, searches are answered live from
+  D&D Beyond. **Settings > Compendium cache** rebuilds it on demand.
   Type a few letters anywhere and click a result to open its sheet.
 
 ## Install

@@ -17,20 +17,24 @@ const KIND_ICON = { monster: Skull, spell: Sparkles, item: Gem } as const;
 const KIND_LABEL = { monster: "Monster", spell: "Spell", item: "Item" } as const;
 
 // ---- open-entry bus (so any component can open the detail sheet)
-type Open = { kind: string; id: number } | null;
+type Open = { kind: string; id: number; hit?: CompendiumHit } | null;
 let setOpenGlobal: ((o: Open) => void) | null = null;
-export const openEntry = (kind: string, id: number) => setOpenGlobal?.({ kind, id });
+/** Open the detail sheet. A search result that already carries its details is shown as is; otherwise it is read from the local compendium. */
+export const openEntry = (kind: string, id: number, hit?: CompendiumHit) => setOpenGlobal?.({ kind, id, hit: hit?.detail ? hit : undefined });
 
 export function EntrySheetHost() {
   const [open, setOpen] = useState<Open>(null);
   useEffect(() => { setOpenGlobal = setOpen; return () => { setOpenGlobal = null; }; }, []);
-  const { data, isLoading } = useQuery<CompendiumHit>({ queryKey: ["/api/compendium/entry", open?.kind ?? "", String(open?.id ?? "")], enabled: !!open });
+  const { data: fetched, isError } = useQuery<CompendiumHit>({ queryKey: ["/api/compendium/entry", open?.kind ?? "", String(open?.id ?? "")], enabled: !!open && !open.hit, retry: false });
+  const data = open?.hit ?? fetched;
   return (
     <Sheet open={!!open} onOpenChange={(o) => !o && setOpen(null)}>
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl" data-testid="sheet-entry">
-        {isLoading || !data ? (
+        {data ? <EntryDetail e={data} /> : isError ? (
+          <p className="mt-10 text-sm text-muted-foreground" data-testid="text-entry-missing">This entry is not in your local compendium yet. Run the compendium sync under Settings, then open it again.</p>
+        ) : (
           <div className="flex h-40 items-center justify-center text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /></div>
-        ) : <EntryDetail e={data} />}
+        )}
       </SheetContent>
     </Sheet>
   );
@@ -260,13 +264,13 @@ export function CompendiumBrowser() {
         </div>
         <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={full} onChange={(e) => setFull(e.target.checked)} data-testid="checkbox-fulltext" className="accent-[hsl(var(--primary))]" />Search descriptions too</label>
       </div>
-      {data && debounced.length >= 2 && <p className="text-xs text-muted-foreground">{all.length} results in {data.ms} ms {data.mode === "live" ? "(live from D&D Beyond — sync for instant results)" : "from your local compendium"}</p>}
+      {data && debounced.length >= 2 && <p className="text-xs text-muted-foreground">{all.length} results in {data.ms} ms {data.mode === "live" ? "(live from D&D Beyond while your local compendium is being built)" : "from your local compendium"}</p>}
       {data?.errors?.length ? <p className="text-xs text-destructive">{data.errors.join(" · ")}</p> : null}
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {all.map((e) => {
           const Icon = KIND_ICON[e.kind];
           return (
-            <button key={`${e.kind}-${e.id}`} onClick={() => openEntry(e.kind, e.id)} data-testid={`card-entry-${e.kind}-${e.id}`} className="hover-elevate flex items-start gap-3 rounded-md border border-border bg-background/40 p-3 text-left">
+            <button key={`${e.kind}-${e.id}`} onClick={() => openEntry(e.kind, e.id, e)} data-testid={`card-entry-${e.kind}-${e.id}`} className="hover-elevate flex items-start gap-3 rounded-md border border-border bg-background/40 p-3 text-left">
               {e.avatarUrl ? <img src={imgProxy(e.avatarUrl)} alt="" loading="lazy" className="h-12 w-12 shrink-0 rounded object-cover" /> : <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded bg-muted text-primary"><Icon className="h-5 w-5" /></span>}
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2"><span className="truncate font-medium">{e.name}</span>{!e.owned && <Lock className="h-3 w-3 text-muted-foreground" />}</span>
