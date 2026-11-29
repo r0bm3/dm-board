@@ -45,7 +45,7 @@ const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "dmboard-check-"));
 const DATA = path.join(ROOT, ".var", "app data", "dm-board");
 fs.mkdirSync(DATA, { recursive: true });
 
-function request(url, { method = "GET", headers = {}, body, cookie } = {}) {
+function request(url, { method = "GET", headers = {}, body, cookie, timeout = 15000 } = {}) {
   const u = new URL(url);
   const lib = u.protocol === "https:" ? https : http;
   const data = body === undefined ? null : Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body));
@@ -54,7 +54,7 @@ function request(url, { method = "GET", headers = {}, body, cookie } = {}) {
   if (data) h["Content-Length"] = data.length;
   if (cookie) h.Cookie = cookie;
   return new Promise((resolve) => {
-    const req = lib.request({ host: u.hostname, port: u.port, path: u.pathname + u.search, method, headers: h, rejectUnauthorized: false, agent: false, timeout: 15000 }, (res) => {
+    const req = lib.request({ host: u.hostname, port: u.port, path: u.pathname + u.search, method, headers: h, rejectUnauthorized: false, agent: false, timeout }, (res) => {
       const chunks = [];
       res.on("data", (c) => chunks.push(c));
       res.on("end", () => {
@@ -393,7 +393,7 @@ async function port443() {
   if (LINUX && before > 443 && !sudo) return console.log("  skip  port 443: nobody here to answer the system's prompt");
   const cfgFile = path.join(DATA, "config.env");
   check("starts for the port 443 checks", await start(sudo ? { DMBOARD_ELEVATE: "sudo" } : {}));
-  const chosen = await request(`${local}/api/config`, { method: "PUT", body: { values: { DMBOARD_PORT: "443" } } });
+  const chosen = await request(`${local}/api/config`, { method: "PUT", body: { values: { DMBOARD_PORT: "443" } }, timeout: 120000 }); // the system's own step can take a while on Windows
   const written = fs.existsSync(cfgFile) && /^DMBOARD_PORT=443$/m.test(fs.readFileSync(cfgFile, "utf8"));
   check("port 443: choosing it in the settings asks the system and is saved", chosen.status === 200 && written && typeof chosen.json?.note === "string", `HTTP ${chosen.status}: ${chosen.json?.errors?.DMBOARD_PORT ?? chosen.json?.note ?? ""}`);
   if (LINUX && sudo) check("port 443: Linux now lets a program that is not root have it, and says so in /etc/sysctl.d", lowest() <= 443 && (before <= 443 || host("grep", ["-q", "ip_unprivileged_port_start=443", "/etc/sysctl.d/90-dm-board.conf"]).status === 0), `${before} -> ${lowest()}`);
