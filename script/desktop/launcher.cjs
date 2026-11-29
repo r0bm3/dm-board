@@ -130,10 +130,13 @@ async function stopServer(port) {
 
 // ---------------------------------------------------------------- browser
 
+// The browser outlives the launcher. It is started from the home folder, not from the
+// program folder: on Windows a folder cannot be removed while it is some running
+// program's working directory, which would leave the uninstaller unable to finish.
 function spawnDetached(cmd, args) {
   return new Promise((resolve) => {
     let child;
-    try { child = cp.spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: false }); }
+    try { child = cp.spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: false, cwd: os.homedir() }); }
     catch { return resolve(false); }
     child.once("error", () => resolve(false));
     child.once("spawn", () => { child.unref(); resolve(true); });

@@ -37,14 +37,32 @@ VIAddVersionKey "LegalCopyright" "DM Board is free software under the GNU GPL ve
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
+; Removes the program files. A server that was just told to stop needs a moment to
+; let go of them, so this is retried for up to ten seconds.
+!macro DefineRemoveProgramFiles UN
+Function ${UN}RemoveProgramFiles
+  StrCpy $0 0
+  again:
+    RMDir /r "$INSTDIR\app"
+    RMDir /r "$INSTDIR\runtime"
+    RMDir /r "$INSTDIR\LICENSES"
+    IfFileExists "$INSTDIR\runtime\node.exe" 0 done
+    IntOp $0 $0 + 1
+    IntCmp $0 40 done
+    Sleep 250
+    Goto again
+  done:
+FunctionEnd
+!macroend
+!insertmacro DefineRemoveProgramFiles ""
+!insertmacro DefineRemoveProgramFiles "un."
+
 Section "${APP}" SecApp
   SectionIn RO
   ; Stop a copy that is still running so its files can be replaced.
   IfFileExists "$INSTDIR\${APP}.exe" 0 +2
     ExecWait '"$INSTDIR\${APP}.exe" --quit'
-  RMDir /r "$INSTDIR\app"
-  RMDir /r "$INSTDIR\runtime"
-  RMDir /r "$INSTDIR\LICENSES"
+  Call RemoveProgramFiles
 
   SetOutPath "$INSTDIR"
   File /r "${STAGE}\*"
@@ -73,9 +91,7 @@ SectionEnd
 Section "Uninstall"
   IfFileExists "$INSTDIR\${APP}.exe" 0 +2
     ExecWait '"$INSTDIR\${APP}.exe" --quit'
-  RMDir /r "$INSTDIR\app"
-  RMDir /r "$INSTDIR\runtime"
-  RMDir /r "$INSTDIR\LICENSES"
+  Call un.RemoveProgramFiles
   Delete "$INSTDIR\${APP}.exe"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"

@@ -231,6 +231,9 @@ jobs:
     needs: [build, test-macos, test-windows, test-linux]
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github
       - uses: actions/download-artifact@v8
         with:
           path: out
@@ -240,5 +243,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -lh out
-          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "DM Board ${GITHUB_REF_NAME#v}" \
-            --notes "Unsigned builds. Each package was installed and started on its own operating system before this release was created."
+          version="${GITHUB_REF_NAME#v}"
+          sed "s/VERSION/$version/g" .github/release-notes.md > notes.md
+          # Re-running the job for the same tag replaces the files instead of failing.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "DM Board $version" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "DM Board $version" --notes-file notes.md
+          fi

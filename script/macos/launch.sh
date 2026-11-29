@@ -42,6 +42,23 @@ Log: $LOG" >/dev/null 2>&1
   exit 1
 }
 
+# `open` does not return until the browser has taken the address, and a browser that is
+# starting cold can keep it waiting for minutes. While this script waits, macOS counts
+# DM Board as running and ignores further clicks on it. So: a browser that is not
+# installed fails at once and the next one is tried; one that is merely slow is left
+# to finish on its own after four seconds.
+try_open() {
+  local pid i
+  open "$@" >/dev/null 2>&1 &
+  pid=$!
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+    if ! kill -0 "$pid" 2>/dev/null; then wait "$pid"; return $?; fi
+    sleep 0.25
+  done
+  disown "$pid" 2>/dev/null
+  return 0
+}
+
 # Firefox is the browser DM Board is built for; Google Chrome is the supported
 # alternative. Whichever is installed is used, in that order, before the default browser.
 open_dashboard() {
@@ -55,9 +72,9 @@ open_dashboard() {
     *) set -- "$DMBOARD_BROWSER" org.mozilla.firefox com.google.Chrome ;;
   esac
   for b in "$@"; do
-    if open -b "$b" "$url" 2>/dev/null; then say "opened $url in $b"; return 0; fi
+    if try_open -b "$b" "$url"; then say "opened $url in $b"; return 0; fi
   done
-  if open "$url"; then say "opened $url in the default browser"; else say "could not open a browser; the dashboard is at $url"; fi
+  if try_open "$url"; then say "opened $url in the default browser"; else say "could not open a browser; the dashboard is at $url"; fi
 }
 
 # Prints the health reply when a DM Board server answers on the port.

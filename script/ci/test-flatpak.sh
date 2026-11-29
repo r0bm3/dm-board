@@ -14,7 +14,8 @@ check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 health() { curl -fsS --max-time 2 http://127.0.0.1:8420/api/health 2>/dev/null; }
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
-. /etc/os-release; echo "machine: $PRETTY_NAME, $(uname -m)"
+# In a subshell: os-release defines ID, which is also the app id used below.
+echo "machine: $(. /etc/os-release; echo "$PRETTY_NAME"), $(uname -m)"
 sha256sum "$BUNDLE"
 
 echo "setup"

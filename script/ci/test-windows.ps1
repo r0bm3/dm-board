@@ -111,6 +111,10 @@ Run (Join-Path $dir "Uninstall.exe") @("/S") 120 | Out-Null
 for ($i = 0; $i -lt 60 -and (Test-Path $dir); $i++) { Start-Sleep 1 }
 Check "running server stopped by the uninstaller" { (Servers) -eq 0 }
 Check "program folder removed" { -not (Test-Path $dir) }
+if (Test-Path $dir) {
+  Write-Host "    left behind:"; Get-ChildItem -Recurse -Force $dir | ForEach-Object { Write-Host "      $($_.FullName)" }
+  Get-CimInstance Win32_Process | Where-Object { $_.Name -match "node|firefox|chrome|DM Board" } | ForEach-Object { Write-Host "      running: $($_.Name) $($_.ProcessId)" }
+}
 Check "shortcuts removed" { -not (Test-Path (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\DM Board.lnk")) -and -not (Test-Path (Join-Path ([Environment]::GetFolderPath("Desktop")) "DM Board.lnk")) }
 Check "apps list entry removed" { -not (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\DMBoard") }
 Check "campaign data kept" { Test-Path (Join-Path $data "data.db") }

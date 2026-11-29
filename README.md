@@ -582,10 +582,68 @@ included Actions usage.
 
 ## What has been tested
 
-Everything below is automated and runs from the workflow. Results for a given commit
-are on the repository's Actions page.
+Everything below is automated and runs from the workflow on GitHub's own machines.
+A release is only created when all of it passes, and the results for any commit are
+on the repository's [Actions](../../actions) page.
 
-_Results pending: this section is filled in from the first green workflow run._
+**Where each package is installed and started**
+
+| Job | Machine | What it does |
+| --- | --- | --- |
+| macOS, Apple Silicon | `macos-26` | Verifies and mounts the disk image, copies the app to Applications, checks the seal with Apple's `codesign`, launches it, checks the native stub runs for that CPU, quits, relaunches, then repeats the launch as a network server |
+| macOS, Intel | `macos-15-intel` | The same, on an Intel Mac |
+| Windows | `windows-2025` | Silent install without administrator rights, shortcuts and apps-list entry, launch, second launch, quit, network server mode, client-only mode, upgrade over a running copy, uninstall |
+| Linux | `ubuntu-24.04` | Installs the Flatpak bundle for the current user with the runtime from Flathub, checks the sandbox permissions, launch, second launch, quit, network server mode inside the sandbox, uninstall |
+
+**Server checks, on every one of those machines and with the Node.js that ships in
+the package** (`script/desktop/server-check.mjs`)
+
+- Same machine: listens on `127.0.0.1` only, no code needed, audio uploads are stored
+  and play back with seeking, and another website's name for `127.0.0.1` or another
+  site's `POST` is refused.
+- Separate machines: after network access is switched on while running, the server
+  answers on the machine's network address over HTTPS with a certificate that names
+  that address, closes every data route to a device without the code, refuses wrong
+  codes and slows down repeated ones, signs a device in with the right code, lets it
+  upload and stream audio, and does not let it stop the server. Requests relayed by a
+  proxy are not treated as local.
+- Restart: the server stops cleanly on a signal, and the setting, the certificate
+  and signed-in devices are still there afterwards. A new code signs devices out.
+- Configuration: `HOST=0.0.0.0`, `DMBOARD_ACCESS=strict` and `DMBOARD_TLS=off` behave
+  as documented.
+
+**Browser walk-through** (`script/desktop/browser-smoke.mjs`), in Firefox and in
+Google Chrome on Linux: every screen renders, a scene starts and its sounds are
+fetched and play, **Stop all** silences it, a dice formula rolls, Firefox offers its
+output chooser and Chrome lists outputs after the microphone prompt, and there are no
+script errors. Then the split layout: a new device gets the code prompt, a wrong code
+is turned away, the right one opens the board, a scene plays on the second device,
+the device stays signed in after a reload, the player-screen link signs a TV in, and
+a device without the code sees nothing but the prompt.
+
+**Launchers** (`script/macos/test-launcher.sh`, `script/desktop/test-launcher.sh`):
+first and second launch, browser order (Firefox, Chrome, default), a browser that is
+slow to start, updates, quit, a busy port, `config.env`, server and client-only
+modes, and a damaged install.
+
+**What this does not show**
+
+- **Two physical machines.** "Another device" in these tests is the same machine
+  connecting to its own network address. The server cannot tell the difference, but
+  routers, Wi-Fi isolation and firewalls on a real network are not exercised.
+- **The certificate warning.** The tests tell the HTTP client and the browser to
+  ignore certificate errors; nobody clicked through the warning page.
+- **Gatekeeper and SmartScreen prompts.** The macOS test clears the download flag
+  the documented way, and the Windows test installs silently. The warning dialogs
+  themselves cannot be automated.
+- **Sound hardware.** The runners have no speakers. Playback is checked by the
+  browser's audio state, not by ear, and output selection over USB-C, HDMI or AirPlay
+  is not covered.
+- **Stock Firefox.** The walk-through uses the Firefox build that Playwright
+  provides, which is not identical to the Firefox you download.
+- **Linux Mint itself.** The Flatpak is tested on Ubuntu 24.04, which Mint 22 is
+  built on.
+- **D&D Beyond.** Nothing in the automated tests signs in to D&D Beyond.
 
 ## Known limits
 

@@ -32,6 +32,9 @@ cat > "$T/fake/open" <<'F'
 # FAKE_MISSING lists bundle ids of browsers that are "not installed".
 if [ "$1" = "-b" ]; then case " $FAKE_MISSING " in *" $2 "*) exit 1 ;; esac; fi
 echo "$*" >> "$FAKE_LOG.open"
+# FAKE_SLOW: seconds this browser takes before `open` returns (a cold start).
+[ -n "${FAKE_SLOW:-}" ] && sleep "$FAKE_SLOW"
+exit 0
 F
 cat > "$T/fake/osascript" <<'F'
 #!/bin/bash
@@ -72,6 +75,13 @@ echo "second launch"
 before=$(opens); launch
 check "no second server" "[ \$(servers) = 1 ]"
 check "dashboard reopened" "[ \$(opens) = $((before + 1)) ]"
+
+echo "browser slow to start"
+before=$(opens); t0=$(date +%s)
+FAKE_SLOW=25 launch; rc=$?; took=$(( $(date +%s) - t0 ))
+check "launcher does not wait for a slow browser (${took}s)" "[ $rc = 0 ] && [ $took -lt 12 ]"
+check "the browser was still asked once" "[ \$(opens) = $((before + 1)) ]"
+check "the log records it" "tail -3 '$HOME/Library/Logs/DM Board/server.log' | grep -q 'opened http://127.0.0.1:8420/ in org.mozilla.firefox'"
 
 echo "no Firefox installed"
 FAKE_MISSING="org.mozilla.firefox" launch
