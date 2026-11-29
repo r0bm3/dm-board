@@ -261,6 +261,8 @@ async function main() {
   let again = await presented("dmtest.duckdns.org");
   check("a restart reuses the stored certificate without asking again", n.acme.state === "active" && again.fingerprint === first.fingerprint && duck.txtSet === 1, `requests ${duck.txtSet}`);
   r = await api("POST", "/api/network/acme/request");
+  // the request is answered before the work starts: wait for it to begin, then to end
+  for (let i = 0; i < 120 && duck.txtSet < 2; i++) await sleep(250);
   n = await settle();
   again = await presented("dmtest.duckdns.org");
   check("a new certificate on request is in use without a restart", r.status === 200 && n.acme.state === "active" && again.fingerprint !== first.fingerprint && duck.txtSet === 2, `requests ${duck.txtSet}`);
