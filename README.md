@@ -1253,16 +1253,22 @@ want to support, with a check box each, and then sends your browser to their own
 
 - **Kevin MacLeod**, who wrote and recorded all the bundled music:
   [his donation page](https://incompetech.com/donate.html).
-- **Freesound and its contributors**, the 46 people who gave the ambience and effect
-  sounds to the public domain: [Freesound's donation page](https://freesound.org/donations/donate/).
-  That money funds the site they share on; Freesound has no way to pay a single
-  contributor.
+- **Freesound**, the free library the ambience and effect sounds were shared on:
+  [its donation page](https://freesound.org/donations/donate/).
+- **Each of the 46 sound contributors**, under "The 46 sound contributors, one by one".
+  Freesound has no donations to one person, so each name opens that person's own
+  Freesound page. The names and links are in [CREDITS.md](CREDITS.md).
 - **Legends of Avantris**, the makers of The Crooked Moon:
   [their YouTube channel](https://www.youtube.com/@LegendsofAvantris).
-- **Wizards of the Coast**, the publisher of Curse of Strahd and Dungeons & Dragons.
-  There is nowhere to donate, so this opens
-  [Curse of Strahd in the D&D Beyond shop](https://marketplace.dndbeyond.com/category/curse-of-strahd).
+- **Wizards of the Coast**, the publisher of Curse of Strahd and Dungeons & Dragons,
+  which takes no donations: [the official D&D site](https://www.dungeonsanddragons.com/).
+- **Lucide**, the icons: [its Open Collective page](https://opencollective.com/lucide-icons).
+- **Indian Type Foundry** (Satoshi and Gambetta) and **JetBrains** (JetBrains Mono),
+  the typefaces, which take no donations: [Fontshare](https://www.fontshare.com/) and
+  [the JetBrains Mono page](https://www.jetbrains.com/lp/mono/).
 
-Nothing is ticked to begin with. It is a redirect and nothing more: DM Board handles no
-payments and is not affiliated with any of them. Everyone is named in
-[CREDITS.md](CREDITS.md).
+Each name links to a donation page where there is one and to the creator's main page
+where there is not. Nothing is ticked to begin with, and a browser may open only the
+first page by itself; the rest are then listed as links to click. It is a redirect and
+nothing more: DM Board handles no payments and is not affiliated with any of them.
+The software DM Board is built with is credited in [CREDITS.md](CREDITS.md).

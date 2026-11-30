@@ -28,9 +28,13 @@ for the full guide.
 - **Everyone credited.** A new `CREDITS.md` and the Credits window in the app name
   the author of every sound, the makers of both campaigns, and the typefaces and
   icons.
-- **More names on the Donate button.** Freesound and its contributors, and Wizards
-  of the Coast for Curse of Strahd, join Kevin MacLeod and Legends of Avantris.
-  Nothing is ticked to begin with. It still only redirects.
+- **Every creator on the Donate button.** Kevin MacLeod, Freesound, each of the 46
+  sound contributors, Legends of Avantris, Wizards of the Coast, and the makers of
+  the icons and typefaces. Each links to a donation page where there is one and to
+  the creator's main page where there is not. Nothing is ticked to begin with. It
+  still only redirects.
+- The sound list in the source is now `client/src/data/sounds.json` (was
+  `folk-horror.json`).
 - **Curse of Strahd, ready-made (from 1.3.5).** A second built-in campaign with 19 scenes, from
   the mists and Death House to Castle Ravenloft and the Amber Temple, each with its
   music, ambience and trigger buttons. Twelve more tracks by Kevin MacLeod come with
