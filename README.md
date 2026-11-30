@@ -874,7 +874,7 @@ client/                React front end (Vite, Tailwind, shadcn/ui, wouter hash r
                        AccessGate (the access-code prompt), ConfigPanel (start-up
                        settings), ThemePanel (appearance)
   src/lib/             audio engine, dice parser, event tables, scenes, sound pack index
-  src/data/            folk-horror.json: the sound pack with per-file credits
+  src/data/            sounds.json: the sound pack with per-file credits
   public/packs/        the bundled audio files
 server/                Express server
   index.ts             start-up, logging, shutdown
@@ -1200,7 +1200,7 @@ The bundled pack contains 74 files:
 
 Every file is listed with its title, author, source link and licence in
 [CREDITS.md](CREDITS.md), together with the campaigns, typefaces, icons and software
-DM Board builds on. The same list is in `client/src/data/folk-horror.json` and in the
+DM Board builds on. The same list is in `client/src/data/sounds.json` and in the
 app under **Soundboard > Credits & licenses**. If
 you redistribute the pack, keep the attribution for the CC BY tracks.
 

@@ -128,5 +128,5 @@ TanStack Query, Express, Drizzle ORM and better-sqlite3, and the desktop package
 include Node.js. The full list with versions is in `package.json`; the licences of
 Node.js and better-sqlite3 are in the `LICENSES` folder of each package.
 
-The source of truth for the sound credits is `client/src/data/folk-horror.json`; the
+The source of truth for the sound credits is `client/src/data/sounds.json`; the
 same list is shown in the app under **Soundboard > Credits & licenses**.

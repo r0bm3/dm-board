@@ -1,4 +1,4 @@
-import pack from "@/data/folk-horror.json";
+import pack from "@/data/sounds.json";
 import { BUILTIN_SOUNDS, audio, playBuiltin } from "@/lib/audio";
 import { fileUrl } from "@/lib/api";
 import type { AssetMeta } from "@shared/schema";
