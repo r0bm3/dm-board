@@ -79,15 +79,15 @@ jobs:
 
       - name: macOS disk image
         run: |
-          script/package-macos.sh
+          script/macos/package-macos.sh
           script/macos/test-launcher.sh ".package-macos/stage/DM Board.app"
 
       - name: Windows installer
-        run: script/package-windows.sh
+        run: script/windows/package-windows.sh
 
       - name: Linux program folder and launcher test
         run: |
-          STAGE_ONLY=1 script/package-flatpak.sh
+          STAGE_ONLY=1 script/linux/package-flatpak.sh
           script/desktop/test-launcher.sh .package-flatpak/stage
           .package-flatpak/stage/runtime/node script/desktop/server-check.mjs \
             --entry .package-flatpak/stage/app/dist/index.cjs --binding .package-flatpak/stage/runtime/better_sqlite3.node
@@ -115,7 +115,7 @@ jobs:
       - name: Linux Flatpak
         run: |
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          script/package-flatpak.sh
+          script/linux/package-flatpak.sh
 
       - name: Checksums
         run: cd release && sha256sum DM-Board-* | tee SHA256SUMS.txt

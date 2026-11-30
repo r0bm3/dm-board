@@ -1,6 +1,6 @@
 # macOS packaging
 
-`script/package-macos.sh` builds `release/DM-Board-<version>-macOS.dmg`: a disk image
+`script/macos/package-macos.sh` builds `release/DM-Board-<version>-macOS.dmg`: a disk image
 holding `DM Board.app` and an Applications shortcut. It runs on Linux without root.
 
 ## What is in the bundle
@@ -50,8 +50,8 @@ The remaining settings (`DMBOARD_ACCESS`, `DMBOARD_TLS`, `DMBOARD_TLS_CERT`,
 | python module `ds_store` | Finder window layout | `pip install ds_store` |
 
 ```
-script/package-macos.sh                       # full build
-SKIP_BUILD=1 script/package-macos.sh          # reuse the existing dist/
+script/macos/package-macos.sh                       # full build
+SKIP_BUILD=1 script/macos/package-macos.sh          # reuse the existing dist/
 script/macos/test-launcher.sh "<path>/DM Board.app"   # launcher test on Linux
 ```
 

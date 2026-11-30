@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Build DM Board as a single-file Flatpak bundle for 64-bit Linux.
 #
-#   script/package-flatpak.sh            -> release/DM-Board-<version>-Linux-x86_64.flatpak
-#   STAGE_ONLY=1 script/package-flatpak.sh   only collect the files (no Flatpak tools needed)
+#   script/linux/package-flatpak.sh            -> release/DM-Board-<version>-Linux-x86_64.flatpak
+#   STAGE_ONLY=1 script/linux/package-flatpak.sh   only collect the files (no Flatpak tools needed)
 #
 # Needs node, npm, curl, tar and xz; the bundle step also needs flatpak and
 # flatpak-builder with the Flathub remote set up for the current user:
 #   flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SRC="$ROOT/script/linux"
 APP_ID="com.dmboard.DMBoard"
 NODE_MAJOR="${NODE_MAJOR:-22}"

@@ -5,9 +5,9 @@ module, starts a local server on `127.0.0.1:8420`, and opens the dashboard in a 
 
 | System | File | Built by |
 | --- | --- | --- |
-| macOS 11+ (Apple Silicon and Intel) | `DM-Board-<version>-macOS.dmg` | `script/package-macos.sh` |
-| Windows 10/11, 64-bit | `DM-Board-<version>-Windows-x64-Setup.exe` | `script/package-windows.sh` |
-| Linux, 64-bit (Flatpak) | `DM-Board-<version>-Linux-x86_64.flatpak` | `script/package-flatpak.sh` |
+| macOS 11+ (Apple Silicon and Intel) | `DM-Board-<version>-macOS.dmg` | `script/macos/package-macos.sh` |
+| Windows 10/11, 64-bit | `DM-Board-<version>-Windows-x64-Setup.exe` | `script/windows/package-windows.sh` |
+| Linux, 64-bit (Flatpak) | `DM-Board-<version>-Linux-x86_64.flatpak` | `script/linux/package-flatpak.sh` |
 
 All three scripts run on Linux. `.github/workflows/packages.yml` runs them and then
 installs and starts every package on its own operating system.
@@ -122,9 +122,9 @@ version is stopped and replaced.
 
 ```
 npm ci
-script/package-macos.sh      # needs zig, rcodesign, hfsprogs, libdmg-hfsplus, python ds_store
-script/package-windows.sh    # needs zig and NSIS (makensis)
-script/package-flatpak.sh    # needs flatpak and flatpak-builder with the Flathub remote
+script/macos/package-macos.sh       # needs zig, rcodesign, hfsprogs, libdmg-hfsplus, python ds_store
+script/windows/package-windows.sh   # needs zig and NSIS (makensis)
+script/linux/package-flatpak.sh     # needs flatpak and flatpak-builder with the Flathub remote
 ```
 
 `SKIP_BUILD=1` reuses an existing `dist/`. The workflow file lists the exact tool
@@ -134,7 +134,7 @@ Tests that run on Linux without the target system:
 
 ```
 script/macos/test-launcher.sh ".package-macos/stage/DM Board.app"
-STAGE_ONLY=1 script/package-flatpak.sh && script/desktop/test-launcher.sh .package-flatpak/stage
+STAGE_ONLY=1 script/linux/package-flatpak.sh && script/desktop/test-launcher.sh .package-flatpak/stage
 node script/desktop/server-check.mjs          # both layouts against dist/index.cjs
 node script/desktop/acme-check.mjs            # Let's Encrypt option against Pebble (downloads it; needs curl, tar, openssl)
 node script/desktop/browser-smoke.mjs http://127.0.0.1:8420 firefox,chrome

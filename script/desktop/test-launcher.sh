@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exercises launcher.cjs on Linux against a staged program folder (app/ and runtime/).
 #
-#   STAGE_ONLY=1 script/package-flatpak.sh
+#   STAGE_ONLY=1 script/linux/package-flatpak.sh
 #   script/desktop/test-launcher.sh .package-flatpak/stage
 #
 # firefox, google-chrome and xdg-open are replaced with recording fakes, so the

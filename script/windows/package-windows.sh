@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the DM Board installer for Windows (64-bit).
 #
-#   script/package-windows.sh          -> release/DM-Board-<version>-Windows-x64-Setup.exe
+#   script/windows/package-windows.sh          -> release/DM-Board-<version>-Windows-x64-Setup.exe
 #
 # Runs on Linux (no root needed). Tools, looked up on PATH or via the variables:
 #   node, npm, python3, curl, tar
@@ -9,7 +9,7 @@
 #   MAKENSIS   NSIS 3 compiler                      (nsis package); set NSISDIR if it is unpacked somewhere unusual
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SRC="$ROOT/script/windows"
 NODE_MAJOR="${NODE_MAJOR:-22}"
 NODE_ABI="${NODE_ABI:-127}"

@@ -33,6 +33,9 @@ for the full guide.
   the icons and typefaces. Each links to a donation page where there is one and to
   the creator's main page where there is not. Nothing is ticked to begin with. It
   still only redirects.
+- For people building from source: the three packaging scripts moved into their
+  platform folders (`script/macos/package-macos.sh`,
+  `script/windows/package-windows.sh`, `script/linux/package-flatpak.sh`).
 - The sound list in the source is now `client/src/data/sounds.json` (was
   `folk-horror.json`).
 - **Curse of Strahd, ready-made (from 1.3.5).** A second built-in campaign with 19 scenes, from

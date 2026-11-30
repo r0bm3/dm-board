@@ -945,9 +945,9 @@ installer. `PACKAGING.md` has the details; in short:
 
 ```sh
 npm ci
-script/package-macos.sh      # release/DM-Board-<version>-macOS.dmg
-script/package-windows.sh    # release/DM-Board-<version>-Windows-x64-Setup.exe
-script/package-flatpak.sh    # release/DM-Board-<version>-Linux-x86_64.flatpak
+script/macos/package-macos.sh       # release/DM-Board-<version>-macOS.dmg
+script/windows/package-windows.sh   # release/DM-Board-<version>-Windows-x64-Setup.exe
+script/linux/package-flatpak.sh     # release/DM-Board-<version>-Linux-x86_64.flatpak
 ```
 
 The workflow in `.github/workflows/packages.yml` installs the tools these scripts

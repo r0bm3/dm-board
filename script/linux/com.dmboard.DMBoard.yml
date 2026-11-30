@@ -1,4 +1,4 @@
-# Flatpak manifest for DM Board. Built by script/package-flatpak.sh, which first
+# Flatpak manifest for DM Board. Built by script/linux/package-flatpak.sh, which first
 # collects everything into .package-flatpak/stage so the build needs no network.
 app-id: com.dmboard.DMBoard
 runtime: org.freedesktop.Platform

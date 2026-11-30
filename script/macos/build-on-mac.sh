@@ -13,7 +13,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 TOOLS="$ROOT/.package-macos/tools"
-[ "$(uname -s)" = Darwin ] || { echo "This script is for macOS. On Linux use script/package-macos.sh." >&2; exit 1; }
+[ "$(uname -s)" = Darwin ] || { echo "This script is for macOS. On Linux use script/macos/package-macos.sh." >&2; exit 1; }
 xcode-select -p >/dev/null 2>&1 || { echo "The Xcode Command Line Tools are needed. Run: xcode-select --install" >&2; exit 1; }
 
 have_node=0
@@ -37,7 +37,7 @@ echo "== Using Node.js $(node --version) from $(command -v node)"
 cd "$ROOT"
 echo "== Installing the project's packages (npm ci)"
 npm ci --no-audit --no-fund
-script/package-macos.sh
+script/macos/package-macos.sh
 
 if [ "${1:-}" = --install ]; then
   APP="/Applications/DM Board.app"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build "DM Board.app" and a drag-to-Applications disk image for macOS.
 #
-#   script/package-macos.sh            -> release/DM-Board-<version>-macOS.dmg
+#   script/macos/package-macos.sh            -> release/DM-Board-<version>-macOS.dmg
 #
 # The bundle is universal: it carries the official Node.js runtime and the SQLite
 # module for both Apple Silicon and Intel, and picks one at launch.
@@ -17,7 +17,7 @@
 #   python module ds_store for the Finder window layout      (pip install ds_store)
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SRC="$ROOT/script/macos"
 NODE_MAJOR="${NODE_MAJOR:-22}"          # Node 22 runs on macOS 11 and later
 NODE_ABI="${NODE_ABI:-127}"             # native module ABI of that Node line
