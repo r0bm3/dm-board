@@ -456,9 +456,14 @@ export function SoundCredits() {
   const groups = Array.from(new Set(PACK.map((p) => p.credit.license)));
   return (
     <Dialog>
-      <DialogTrigger asChild><Button size="sm" variant="ghost" className="text-xs text-muted-foreground" data-testid="button-sound-credits"><Info className="mr-1 h-3.5 w-3.5" />Sound credits & licenses</Button></DialogTrigger>
+      <DialogTrigger asChild><Button size="sm" variant="ghost" className="text-xs text-muted-foreground" data-testid="button-sound-credits"><Info className="mr-1 h-3.5 w-3.5" />Credits & licenses</Button></DialogTrigger>
       <DialogContent className="max-h-[80vh] max-w-2xl overflow-y-auto">
-        <DialogHeader><DialogTitle>{PACK_NAME} credits</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>Credits</DialogTitle></DialogHeader>
+        <div className="space-y-1 text-sm text-muted-foreground" data-testid="text-credits-others">
+          <p><span className="font-medium text-foreground">The Crooked Moon</span> is by Legends of Avantris (Avantris Entertainment). <span className="font-medium text-foreground">Curse of Strahd</span>, the Deck of Many Things, The Book of Many Things and Dungeons &amp; Dragons are by Wizards of the Coast. The ready-made campaigns use only chapter and location names; DM Board is an unofficial fan project and is not affiliated with either.</p>
+          <p>Typefaces: Satoshi and Gambetta from Fontshare (Indian Type Foundry), JetBrains Mono by JetBrains. Icons: Lucide. Compendium and character data come from your own D&amp;D Beyond account.</p>
+        </div>
+        <h3 className="mt-2 text-sm font-semibold">{PACK_NAME}: {PACK.length} sounds</h3>
         <p className="text-sm text-muted-foreground">Music by Kevin MacLeod (incompetech.com), licensed under <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons: By Attribution 4.0</a>. Sound effects from Freesound.org contributors, released under <a className="underline" href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer">CC0 1.0</a> (public domain). No ads, no accounts, all bundled locally.</p>
         {groups.map((g) => (
           <div key={g}>

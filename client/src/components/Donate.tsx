@@ -5,9 +5,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-const CREATORS = [
-  { id: "macleod", name: "Kevin MacLeod", what: "Wrote the music in the built-in sound pack.", where: "incompetech.com", href: "https://incompetech.com/donate.html" },
+export const CREATORS = [
+  { id: "macleod", name: "Kevin MacLeod", what: "Wrote and recorded all 28 music tracks.", where: "his donation page at incompetech.com", href: "https://incompetech.com/donate.html" },
+  { id: "freesound", name: "Freesound and its contributors", what: "46 people gave the ambience and effect sounds to the public domain; each is named in the credits.", where: "Freesound's donation page, which funds the site they share on", href: "https://freesound.org/donations/donate/" },
   { id: "avantris", name: "Legends of Avantris", what: "Makers of The Crooked Moon.", where: "their YouTube channel", href: "https://www.youtube.com/@LegendsofAvantris" },
+  { id: "wizards", name: "Wizards of the Coast", what: "Publisher of Curse of Strahd and Dungeons & Dragons. There is nowhere to donate, but you can buy the book.", where: "Curse of Strahd in the D&D Beyond shop", href: "https://marketplace.dndbeyond.com/category/curse-of-strahd" },
 ];
 
 /**
@@ -16,7 +18,7 @@ const CREATORS = [
  * there. DM Board never sees, takes or passes on a payment.
  */
 export function Donate({ compact = false }: { compact?: boolean }) {
-  const [picked, setPicked] = useState<string[]>(CREATORS.map((c) => c.id));
+  const [picked, setPicked] = useState<string[]>([]);
   const [waiting, setWaiting] = useState<string[]>([]); // pages the browser held back
   const chosen = CREATORS.filter((c) => picked.includes(c.id));
   const go = () => {
@@ -35,7 +37,7 @@ export function Donate({ compact = false }: { compact?: boolean }) {
           <Heart className="h-4 w-4 text-primary" />{!compact && "Donate"}
         </button>
       </PopoverTrigger>
-      <PopoverContent side={compact ? "bottom" : "top"} align={compact ? "end" : "start"} className="w-72 p-3" data-testid="panel-donate">
+      <PopoverContent side={compact ? "bottom" : "top"} align={compact ? "end" : "start"} className="max-h-[80vh] w-80 overflow-y-auto p-3" data-testid="panel-donate">
         <p className="text-sm font-medium">Who would you like to support?</p>
         <div className="mt-2 flex flex-col gap-1">
           {CREATORS.map((c) => (
@@ -61,7 +63,7 @@ export function Donate({ compact = false }: { compact?: boolean }) {
             ))}
           </div>
         )}
-        <p className="mt-2 text-xs text-muted-foreground">You are sent to their own pages. DM Board handles no payments and is not affiliated with either.</p>
+        <p className="mt-2 text-xs text-muted-foreground">You are sent to their own pages. DM Board handles no payments and is not affiliated with any of them.</p>
       </PopoverContent>
     </Popover>
   );

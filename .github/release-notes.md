@@ -25,13 +25,19 @@ for the full guide.
 
 ## In this version
 
-- **Curse of Strahd, ready-made.** A second built-in campaign with 19 scenes, from
+- **Everyone credited.** A new `CREDITS.md` and the Credits window in the app name
+  the author of every sound, the makers of both campaigns, and the typefaces and
+  icons.
+- **More names on the Donate button.** Freesound and its contributors, and Wizards
+  of the Coast for Curse of Strahd, join Kevin MacLeod and Legends of Avantris.
+  Nothing is ticked to begin with. It still only redirects.
+- **Curse of Strahd, ready-made (from 1.3.5).** A second built-in campaign with 19 scenes, from
   the mists and Death House to Castle Ravenloft and the Amber Temple, each with its
   music, ambience and trigger buttons. Twelve more tracks by Kevin MacLeod come with
   it; the ambience and one-shot sounds are the ones already in the pack. It is added
   next to your existing campaigns, which are left as they are. The downloads are
   about 30 MB larger.
-- **Campaign choice on the Dashboard.** A row at the top of the Dashboard picks the
+- **Campaign choice on the Dashboard (from 1.3.5).** A row at the top of the Dashboard picks the
   campaign; the soundboard's scene list follows it.
 - **Donate button (from 1.3.4).** One button in the sidebar (a heart in the header on a phone):
   tick Kevin MacLeod, who wrote the bundled music, Legends of Avantris, the makers of

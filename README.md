@@ -1198,8 +1198,10 @@ The bundled pack contains 74 files:
   [Freesound](https://freesound.org) contributors, released under
   [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
-The title, author, source link and licence of every file are listed in
-`client/src/data/folk-horror.json` and shown in the app under **Sounds > Credits**. If
+Every file is listed with its title, author, source link and licence in
+[CREDITS.md](CREDITS.md), together with the campaigns, typefaces, icons and software
+DM Board builds on. The same list is in `client/src/data/folk-horror.json` and in the
+app under **Soundboard > Credits & licenses**. If
 you redistribute the pack, keep the attribution for the CC BY tracks.
 
 The desktop packages also include Node.js and better-sqlite3; their licences are in
@@ -1248,8 +1250,19 @@ to the people whose work it leans on.
 
 The **Donate** button in the sidebar (the heart in the header on a phone) asks who you
 want to support, with a check box each, and then sends your browser to their own pages:
-[Kevin MacLeod's donation page](https://incompetech.com/donate.html), who wrote the
-bundled music, and the
-[Legends of Avantris YouTube channel](https://www.youtube.com/@LegendsofAvantris), the
-makers of The Crooked Moon. It is a redirect and nothing more: DM Board handles no
-payments and is not affiliated with either.
+
+- **Kevin MacLeod**, who wrote and recorded all the bundled music:
+  [his donation page](https://incompetech.com/donate.html).
+- **Freesound and its contributors**, the 46 people who gave the ambience and effect
+  sounds to the public domain: [Freesound's donation page](https://freesound.org/donations/donate/).
+  That money funds the site they share on; Freesound has no way to pay a single
+  contributor.
+- **Legends of Avantris**, the makers of The Crooked Moon:
+  [their YouTube channel](https://www.youtube.com/@LegendsofAvantris).
+- **Wizards of the Coast**, the publisher of Curse of Strahd and Dungeons & Dragons.
+  There is nowhere to donate, so this opens
+  [Curse of Strahd in the D&D Beyond shop](https://marketplace.dndbeyond.com/category/curse-of-strahd).
+
+Nothing is ticked to begin with. It is a redirect and nothing more: DM Board handles no
+payments and is not affiliated with any of them. Everyone is named in
+[CREDITS.md](CREDITS.md).
