@@ -2,7 +2,7 @@ import { Link } from "wouter";
 import { Panel } from "@/components/Panel";
 import { DiceRoller } from "@/components/Dice";
 import { TimerList, EventGenerator, CustomEventEditor } from "@/components/Timers";
-import { SceneBoard, SoundLibrary, AudioUploads, SoundCredits } from "@/components/Sounds";
+import { CampaignPicker, SceneBoard, SoundLibrary, AudioUploads, SoundCredits } from "@/components/Sounds";
 import { InitiativeTracker } from "@/components/Initiative";
 import { CompendiumBrowser } from "@/components/Compendium";
 import { Dices, Hourglass, Sparkles, Music, Swords, Library, Upload, BookOpen, ArrowRight } from "lucide-react";
@@ -12,6 +12,7 @@ const more = (href: string) => <Link href={href} className="flex items-center ga
 export function Dashboard() {
   return (
     <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+      <div className="lg:col-span-2 2xl:col-span-3"><CampaignPicker /></div>
       <Panel title="Soundboard" icon={<Music className="h-4 w-4" />} actions={more("/sounds")} className="lg:col-span-2 2xl:col-span-2" testId="widget-sounds"><SceneBoard compact /></Panel>
       <Panel title="Dice" icon={<Dices className="h-4 w-4" />} actions={more("/dice")} testId="widget-dice"><DiceRoller compact /></Panel>
       <Panel title="Random events" icon={<Sparkles className="h-4 w-4" />} actions={more("/timers")} testId="widget-events"><EventGenerator compact /></Panel>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { httpsUrl } from "@/components/AccessGate";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { audio, BUILTIN_SOUNDS } from "@/lib/audio";
@@ -13,12 +13,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { Speaker, Square, Upload, Repeat, Trash2, Volume2, Airplay, MonitorSpeaker, Loader2, Music2, Waves, Zap, ChevronLeft, ChevronRight, Plus, X, Play, Pencil, Copy, RotateCcw, Info } from "lucide-react";
+import { Speaker, Square, Upload, Repeat, Trash2, Volume2, Airplay, MonitorSpeaker, Loader2, Music2, Waves, Zap, ChevronLeft, ChevronRight, Plus, X, Play, Pencil, Copy, RotateCcw, Info, BookMarked } from "lucide-react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Empty } from "@/components/Panel";
 import { allSounds, resolve, startRef, toggleRef, PACK, PACK_NAME, type SoundRef } from "@/lib/packs";
-import { DEFAULT_SCENES, CROOKED_MOON, sceneUid, type Scene, type Campaign, type ScenesState } from "@/lib/scenes";
+import { DEFAULT_SCENES, presetOf, withPresets, sceneUid, type Scene, type Campaign, type ScenesState } from "@/lib/scenes";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 
@@ -190,7 +190,7 @@ const FIELD: Record<SoundRef["kind"], "music" | "ambience" | "triggers"> = { Mus
 
 function useScenes() {
   const q = useQuery<ScenesState | null>({ queryKey: ["/api/scenes"] });
-  const state: ScenesState = q.data && q.data.campaigns?.length ? q.data : DEFAULT_SCENES;
+  const state: ScenesState = useMemo(() => (q.data && q.data.campaigns?.length ? withPresets(q.data) : DEFAULT_SCENES), [q.data]);
   const timer = useRef<number>();
   const save = (next: ScenesState) => {
     queryClient.setQueryData(["/api/scenes"], next);
@@ -252,6 +252,31 @@ function AddSound({ kind, all, existing, onAdd }: { kind: SoundRef["kind"]; all:
         </Command>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** The main choice on the dashboard: which campaign the board is set up for. */
+export function CampaignPicker() {
+  const { state, save } = useScenes();
+  const active = state.campaigns.find((c) => c.id === state.activeCampaign) ?? state.campaigns[0];
+  const pick = (id: string) => { const c = state.campaigns.find((x) => x.id === id); if (c && c.id !== active.id) save({ ...state, activeCampaign: c.id, activeScene: c.scenes[0].id }); };
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-card px-4 py-3" data-testid="panel-campaign">
+      <span className="flex items-center gap-2 text-sm font-medium"><BookMarked className="h-4 w-4 text-primary" />Campaign</span>
+      {state.campaigns.length <= 4 ? (
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Campaign">
+          {state.campaigns.map((c) => (
+            <Button key={c.id} size="sm" role="radio" aria-checked={c.id === active.id} variant={c.id === active.id ? "default" : "secondary"} onClick={() => pick(c.id)} data-testid={`button-campaign-${c.id}`}>{c.name}</Button>
+          ))}
+        </div>
+      ) : (
+        <Select value={active.id} onValueChange={pick}>
+          <SelectTrigger className="h-9 w-auto min-w-[220px]" aria-label="Campaign" data-testid="select-dashboard-campaign"><SelectValue /></SelectTrigger>
+          <SelectContent>{state.campaigns.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
+        </Select>
+      )}
+      <span className="text-xs text-muted-foreground">{active.scenes.length} scenes · sets the scenes on the soundboard</span>
+    </div>
   );
 }
 
@@ -351,10 +376,11 @@ export function SceneBoard({ compact }: { compact?: boolean }) {
     const c: Campaign = { id: sceneUid(), name: "New campaign", scenes: [{ id: sceneUid(), name: "Opening scene", music: [], ambience: [], triggers: [], autoplay: [] }] };
     save({ ...state, campaigns: [...state.campaigns, c], activeCampaign: c.id, activeScene: c.scenes[0].id }); setEditing(true);
   };
+  const preset = presetOf(campaign.id);
   const resetCampaign = () => {
-    if (campaign.id !== CROOKED_MOON.id) return;
-    save({ ...state, campaigns: state.campaigns.map((c) => c.id === CROOKED_MOON.id ? CROOKED_MOON : c), activeScene: CROOKED_MOON.scenes[0].id });
-    toast({ title: "Restored the default Crooked Moon scenes" });
+    if (!preset) return;
+    save({ ...state, campaigns: state.campaigns.map((c) => c.id === preset.id ? preset : c), activeScene: preset.scenes[0].id });
+    toast({ title: `Restored the default ${preset.name} scenes` });
   };
 
   return (
@@ -404,7 +430,7 @@ export function SceneBoard({ compact }: { compact?: boolean }) {
           <div className="flex flex-wrap items-center gap-2 sm:col-span-3">
             <Input value={campaign.name} onChange={(e) => save({ ...state, campaigns: state.campaigns.map((c) => c.id === campaign.id ? { ...c, name: e.target.value } : c) })} className="h-8 max-w-xs" aria-label="Campaign name" data-testid="input-campaign-name" />
             <Button size="sm" variant="ghost" onClick={newCampaign} data-testid="button-new-campaign"><Plus className="mr-1 h-4 w-4" />New campaign</Button>
-            {campaign.id === CROOKED_MOON.id && <Button size="sm" variant="ghost" onClick={resetCampaign} data-testid="button-reset-campaign"><RotateCcw className="mr-1 h-3.5 w-3.5" />Restore book defaults</Button>}
+            {preset && <Button size="sm" variant="ghost" onClick={resetCampaign} data-testid="button-reset-campaign"><RotateCcw className="mr-1 h-3.5 w-3.5" />Restore book defaults</Button>}
             <span className="text-[11px] text-muted-foreground">Changes save automatically.</span>
           </div>
         </div>

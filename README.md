@@ -117,8 +117,8 @@ editing a file.
 
 **Soundboard**
 
-- 62 bundled folk-horror sounds: 16 music tracks, 19 ambience loops, 11 creature
-  sounds, 9 foley sounds and 7 stingers. No ads and no accounts.
+- 74 bundled folk-horror and gothic sounds: 28 music tracks, 19 ambience loops, 11
+  creature sounds, 9 foley sounds and 7 stingers. No ads and no accounts.
 - Scenes. A campaign is a list of scenes (chapters or locations); each scene has its
   own music, ambience and one-shot trigger buttons. Pick the scene the party is in and
   the board shows the buttons for it. Scenes can be added, renamed, reordered,
@@ -130,6 +130,13 @@ editing a file.
   **Also playing**, where one click stops it.
 - A ready-made campaign for *The Crooked Moon* with 18 scenes, from the Ghostlight
   Express to Moonfall, plus a drop-in combat scene.
+- A ready-made campaign for *Curse of Strahd* with 19 scenes, from the mists and Death
+  House through Vallaki, Castle Ravenloft and the Amber Temple, with a scene for
+  Strahd himself and a drop-in combat scene. Its music is by Kevin MacLeod, including
+  his recording of Bach's Toccata and Fugue in D minor for the castle's organ.
+- Choose the campaign at the top of the Dashboard. The soundboard's scene list follows
+  it. Campaigns you add yourself appear there too; with more than four the buttons
+  become a drop-down menu.
 - Upload your own audio. It appears in the library and can be added to any scene.
 - Output routing. Send the board's audio to a specific output (USB-C, HDMI,
   DisplayPort, Bluetooth, an AirPlay device the system exposes) while the rest of the
@@ -1127,9 +1134,11 @@ modes, and a damaged install.
   through its network address. See [What has been tested](#what-has-been-tested).
 - **AirPlay** has no direct sender in Firefox or Chrome. Select the AirPlay device as
   the system's sound output instead.
-- **The Crooked Moon scenes** were assembled from the book's chapter and location
-  names with general-purpose folk-horror audio. They are a starting point to edit, not
-  official material.
+- **The Crooked Moon and Curse of Strahd scenes** were assembled from each book's
+  chapter and location names with general-purpose horror audio. They are a starting
+  point to edit, not official material. Curse of Strahd has new music but shares the
+  ambience and one-shot sounds of the folk-horror pack; Kevin MacLeod publishes music,
+  not sound effects.
 
 ## Troubleshooting
 
@@ -1181,9 +1190,9 @@ any error the server reported.
 
 ## Sounds and credits
 
-The bundled pack contains 62 files:
+The bundled pack contains 74 files:
 
-- 16 music tracks by Kevin MacLeod (incompetech.com), licensed under
+- 28 music tracks by Kevin MacLeod (incompetech.com), licensed under
   [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
 - 46 ambience, creature, foley and stinger sounds from
   [Freesound](https://freesound.org) contributors, released under
@@ -1220,14 +1229,15 @@ What the licence does not cover:
 
 DM Board is an unofficial fan project. It is not affiliated with, endorsed by or
 sponsored by Wizards of the Coast, D&D Beyond or the publishers of *The Crooked Moon*.
-Dungeons & Dragons, D&D Beyond, *The Deck of Many Things* and *The Book of Many
-Things* are trademarks of Wizards of the Coast LLC. *The Crooked Moon* is the property
+Dungeons & Dragons, D&D Beyond, *Curse of Strahd*, *The Deck of Many Things* and *The
+Book of Many Things* are trademarks of Wizards of the Coast LLC. *The Crooked Moon* is the property
 of its publisher.
 
 The built-in event tables contain one-line summaries of card effects, written for
 this project, from the *Deck of Many Things* (which is in the System Reference
 Document 5.1) and from *The Book of Many Things* (which is not). The Crooked Moon
-campaign preset contains scene names based on that book's chapters and locations. No
+and Curse of Strahd campaign presets contain scene names based on those books'
+chapters and locations. No
 rulebook text is reproduced. If you are a rights holder and want something removed,
 open an issue.
 
