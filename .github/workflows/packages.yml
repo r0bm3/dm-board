@@ -14,8 +14,9 @@ on:
   push:
     tags: ["v*"]
 
+# Jobs can only read the repository. The release job alone is given write access.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: packages-${{ github.ref }}
@@ -254,6 +255,8 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [build, test-macos, build-on-mac, test-windows, test-linux]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
