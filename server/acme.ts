@@ -71,7 +71,7 @@ function validate(input: Record<string, unknown>, previous: AcmeConfig | null): 
   if (!["duckdns", "cloudflare", "http"].includes(challenge)) throw new Error("Choose how to prove control of the name: duckdns, cloudflare or http.");
   if (challenge === "duckdns" && !/^[a-z0-9-]+(\.[a-z0-9-]+)*\.duckdns\.org$/.test(domain)) throw new Error("With DuckDNS the name has to end in .duckdns.org.");
   if (challenge !== "http" && !token) throw new Error(challenge === "duckdns" ? "Enter the token shown on your DuckDNS page." : "Enter a Cloudflare API token that may edit DNS records for this zone.");
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("That email address does not look right. It is optional: leave it empty to register without one.");
+  if (email && (email.length > 254 || !/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(email))) throw new Error("That email address does not look right. It is optional: leave it empty to register without one.");
   if (!DIRECTORIES[directory] && !/^https:\/\/[^\s]+$/.test(directory)) throw new Error("The certificate service must be production, staging or an https:// address.");
   if (!yes(input.agreeTos)) throw new Error("You need to agree to the Let's Encrypt Subscriber Agreement before a certificate can be requested.");
   return { domain, email, agreeTos: true, challenge, token: challenge === "http" ? "" : token, directory, setAddress: challenge === "duckdns" && yes(input.setAddress) };

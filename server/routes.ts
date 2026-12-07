@@ -21,6 +21,16 @@ fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 interface DdbLink { cookie: string; username: string | null; campaignId: number | null; campaignName: string | null; linkedAt: string; lastError?: string | null }
 
 
+/** A picture address on D&D Beyond's own hosts, over https, or null. */
+const ARTWORK_HOST = /(^|\.)dndbeyond\.com$|(^|\.)media-waterdeep\.cursecdn\.com$/;
+function artworkUrl(raw: string, base?: URL): URL | null {
+  try {
+    const u = new URL(raw, base);
+    if (u.protocol === "http:") u.protocol = "https:";
+    return u.protocol === "https:" && !u.username && !u.password && !u.port && ARTWORK_HOST.test(u.hostname) ? u : null;
+  } catch { return null; }
+}
+
 function ddbStatus(): DdbStatus {
   const l = storage.getSetting<DdbLink>("ddb_link");
   if (!l) return { linked: false };
@@ -112,6 +122,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     if (a.kind === "map" && a.id !== tableMapId() && roleOf(req) === "player") return res.status(403).end();
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Cache-Control", "public, max-age=86400");
+    // An uploaded file is only ever a picture or a sound: it is never run as a page.
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
     res.type(a.mime);
     if (a.data) return res.send(a.data);
     if (!a.filename) return res.status(404).end();
@@ -310,23 +323,32 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   // D&D Beyond artwork cached in SQLite as BLOBs (3 MB cap per image)
   app.get("/api/img", async (req, res) => {
-    const url = String(req.query.url ?? "");
-    let host = "";
-    try { host = new URL(url).hostname; } catch {}
-    if (!/(^|\.)dndbeyond\.com$|(^|\.)media-waterdeep\.cursecdn\.com$/.test(host)) return res.status(400).end();
+    const first = artworkUrl(String(req.query.url ?? ""));
+    if (!first) return res.status(400).end();
+    const url = first.href;
     let hit = imageCache.get(url);
     if (!hit) {
       try {
-        const r = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (DM Board)" } });
-        if (!r.ok) return res.status(404).end();
+        // Redirects are followed by hand, so each hop is checked and none can lead off D&D Beyond.
+        let at: URL | null = first, r: globalThis.Response | null = null;
+        for (let hop = 0; at && hop < 4; hop++) {
+          r = await fetch(at, { headers: { "User-Agent": "Mozilla/5.0 (DM Board)" }, redirect: "manual", signal: AbortSignal.timeout(15000) });
+          if (r.status < 300 || r.status >= 400) break;
+          at = artworkUrl(r.headers.get("location") ?? "", at); r = null;
+        }
+        if (!r || !r.ok) return res.status(404).end();
+        const mime = (r.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+        if (!/^image\/(png|jpeg|webp|gif|avif)$/.test(mime)) return res.status(415).end();
         const buf = Buffer.from(await r.arrayBuffer());
-        if (buf.length > 3_000_000) return res.redirect(url);
-        hit = { mime: r.headers.get("content-type") ?? "image/jpeg", data: buf };
-        imageCache.put(url, hit.mime, hit.data);
+        if (buf.length > 20_000_000) return res.status(413).end();
+        hit = { mime, data: buf };
+        if (buf.length <= 3_000_000) imageCache.put(url, hit.mime, hit.data); // larger pictures are passed on, not kept
       } catch { return res.status(502).end(); }
     }
     res.setHeader("Cache-Control", "public, max-age=604800");
     res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
     res.type(hit.mime).send(hit.data);
   });
 

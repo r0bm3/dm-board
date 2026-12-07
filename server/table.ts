@@ -155,9 +155,12 @@ export function registerTable(app: Express, refreshCharacter?: (ddbId: number) =
   app.get("/api/table", (req, res) => { res.setHeader("Cache-Control", "no-store"); res.json(view(req)); });
 
   app.get("/api/table/fog", (_req, res) => {
-    const m = fog?.match(/^data:(image\/[\w+.-]+);base64,(.+)$/);
+    // Only picture types a browser will not run as a page.
+    const m = fog?.match(/^data:(image\/(?:png|webp|jpeg));base64,([A-Za-z0-9+/=]+)$/);
     if (!m) return res.status(204).end();
     res.setHeader("Cache-Control", "private, max-age=86400");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
     res.type(m[1]).send(Buffer.from(m[2], "base64"));
   });
 

@@ -2,6 +2,7 @@ import "dotenv/config";
 import express, { Response, NextFunction } from 'express';
 import type { Request } from 'express';
 import { registerRoutes } from "./routes";
+import { requestLimit } from "./limits";
 import { serveStatic } from "./static";
 import { createServer } from "node:http";
 import { installAccessControl, startListening, stopListening } from "./network";
@@ -16,6 +17,8 @@ declare module "http" {
     rawBody: unknown;
   }
 }
+
+app.use(requestLimit);
 
 app.use(
   express.json({

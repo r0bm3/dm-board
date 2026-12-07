@@ -25,10 +25,16 @@ for the full guide.
 
 ## In this version
 
-- **Everyone credited.** A new `CREDITS.md` and the Credits window in the app name
+- **Security fixes.** Updates the `ws` library (a flaw that let a device exhaust the
+  server's memory). D&D Beyond artwork is only fetched from D&D Beyond's own hosts,
+  including after a redirect. Uploaded files, artwork and the fog layer are served
+  so a browser shows them and never runs them as a page. Requests are limited per
+  address (3000 a minute; access-code attempts 30 a minute), except from the computer
+  DM Board runs on. New access codes use every letter equally often.
+- **Everyone credited (from 1.3.6).** A new `CREDITS.md` and the Credits window in the app name
   the author of every sound, the makers of both campaigns, and the typefaces and
   icons.
-- **Every creator on the Donate button.** Kevin MacLeod, Freesound, each of the 46
+- **Every creator on the Donate button (from 1.3.6).** Kevin MacLeod, Freesound, each of the 46
   sound contributors, Legends of Avantris, Wizards of the Coast, and the makers of
   the icons and typefaces. Each links to a donation page where there is one and to
   the creator's main page where there is not. Nothing is ticked to begin with. It

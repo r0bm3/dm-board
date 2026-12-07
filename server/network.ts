@@ -23,6 +23,7 @@ import selfsigned from "selfsigned";
 import { storage } from "./storage";
 import { acmeCertificate, acmeStatus, check as checkCertificate, clearAcmeConfig, saveAcmeConfig, startAcme } from "./acme";
 import { lowPortHost } from "./lowport";
+import { signInLimit } from "./limits";
 import { DATA_DIR, PRODUCTION, isLoopbackAddress, isLoopbackHostName, reachableAddresses } from "./platform";
 
 // ---------------------------------------------------------------- settings
@@ -53,7 +54,7 @@ interface Session { h: string; t: number; ua: string; r?: "player"; m?: number }
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L
 function newCode() {
   let s = "";
-  crypto.randomBytes(8).forEach((b) => { s += ALPHABET[b % ALPHABET.length]; });
+  for (let i = 0; i < 8; i++) s += ALPHABET[crypto.randomInt(ALPHABET.length)]; // every letter equally likely
   return `${s.slice(0, 4)}-${s.slice(4)}`;
 }
 const normalizeCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -211,7 +212,7 @@ export function installAccessControl(app: Express) {
     res.json({ required: POLICY !== "open", authorized: isAuthorized(req), role: roleOf(req), local: isLocalClient(req), secure: isTls(req) || isLocalClient(req), https: state.tls !== null || localTls() !== null });
   });
 
-  app.post("/api/access/login", (req, res) => {
+  app.post("/api/access/login", signInLimit, (req, res) => {
     const addr = req.socket.remoteAddress ?? "?";
     if (throttled(addr)) return res.status(429).json({ message: "Too many wrong codes. Wait ten minutes and try again." });
     const code = typeof req.body?.code === "string" ? req.body.code : "";
@@ -231,7 +232,7 @@ export function installAccessControl(app: Express) {
   //   https://<address>:<port>/join?code=XXXX-XXXX          the dashboard
   //   https://<address>:<port>/join?code=XXXX-XXXX&to=player the table display (TV)
   //   https://<address>:<port>/join?code=<player code>      a player's own page
-  app.get("/join", (req, res) => {
+  app.get("/join", signInLimit, (req, res) => {
     const addr = req.socket.remoteAddress ?? "?";
     const target = req.query.to === "player" ? "/#/player/tv" : "/";
     res.setHeader("Cache-Control", "no-store");

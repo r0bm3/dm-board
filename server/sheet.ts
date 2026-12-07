@@ -4,11 +4,15 @@
 import type { FxKind, SheetAction } from "@shared/schema";
 
 const text = (h?: string | null, max = 700) => {
-  const t = String(h ?? "")
-    .replace(/<(br|\/p|\/li|\/h\d|\/tr)[^>]*>/gi, "\n").replace(/<[^>]+>/g, "")
+  // Tags are removed until none is left, so a tag hidden inside another cannot survive, and
+  // "&amp;" is decoded last, so "&amp;lt;" stays the text "&lt;". The result is shown as plain text.
+  let bare = String(h ?? "").replace(/<(br|\/p|\/li|\/h\d|\/tr)[^>]*>/gi, "\n");
+  for (let before = ""; before !== bare;) { before = bare; bare = bare.replace(/<[^>]*>/g, ""); }
+  const t = bare
     .replace(/\{\{[^}]*\}\}/g, "…")
-    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/&(rsquo|lsquo|apos|#39);/g, "'").replace(/&(rdquo|ldquo|quot);/g, '"').replace(/&(mdash|ndash);/g, "-").replace(/&[a-z#0-9]+;/gi, " ")
+    .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&(rsquo|lsquo|apos|#39);/g, "'").replace(/&(rdquo|ldquo|quot);/g, '"').replace(/&(mdash|ndash);/g, "-").replace(/&(?!amp;)[a-z#0-9]+;/gi, " ")
+    .replace(/&amp;/g, "&")
     .replace(/[ \t\r]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{2,}/g, "\n").trim();
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 };

@@ -39,6 +39,13 @@ export function usernameFromToken(token: string): string | null {
   }
 }
 
+/** D&D Beyond ids are plain numbers; anything else never reaches a web address. */
+function ddbId(v: unknown): number {
+  const n = Number(v);
+  if (!Number.isSafeInteger(n) || n <= 0) throw new Error("That is not a D&D Beyond id.");
+  return n;
+}
+
 async function ddbGet(url: string, token?: string) {
   const r = await fetch(url, {
     headers: { "User-Agent": UA, Accept: "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -65,7 +72,7 @@ export async function listCampaigns(token: string): Promise<DdbCampaign[]> {
 }
 
 export async function campaignCharacterIds(token: string, campaignId: number): Promise<{ id: number; name: string; user?: string }[]> {
-  const j = await ddbGet(`https://www.dndbeyond.com/api/campaign/stt/active-short-characters/${campaignId}`, token);
+  const j = await ddbGet(`https://www.dndbeyond.com/api/campaign/stt/active-short-characters/${ddbId(campaignId)}`, token);
   const arr: any[] = Array.isArray(j) ? j : j?.data ?? [];
   return arr.map((c) => ({ id: Number(c.id ?? c.characterId), name: c.name ?? c.characterName, user: c.userName ?? c.username }));
 }
@@ -155,6 +162,6 @@ export function summarize(d: any): CharacterSummary {
 }
 
 export async function fetchCharacter(id: number, token?: string) {
-  const j = await ddbGet(`https://character-service.dndbeyond.com/character/v5/character/${id}`, token);
+  const j = await ddbGet(`https://character-service.dndbeyond.com/character/v5/character/${ddbId(id)}`, token);
   return j.data;
 }
